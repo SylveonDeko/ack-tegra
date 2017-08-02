@@ -683,6 +683,7 @@ static struct cvb_table tegra210b01_cpu_cvb_tables[] = {
 		.cpu_dfll_data = {
 			.tune0_low = 0x0000ffcf,
 			.tune1_low = 0x012207ff,
+			.tune1_high = 0x03FFF7FF,
 			.tune_high_min_millivolts = 850,
 		}
 	},
