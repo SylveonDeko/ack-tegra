@@ -129,9 +129,22 @@ void tegra_drm_free(struct tegra_drm *tegra, size_t size, void *virt,
 
 struct cec_notifier;
 
+struct notify_dev {
+	const char *name;
+	struct device *dev;
+	int index;
+	int state;
+
+	ssize_t (*print_name)(struct notify_dev *sdev, char *buf);
+	ssize_t (*print_state)(struct notify_dev *sdev, char *buf);
+};
+
 struct tegra_output {
 	struct device_node *of_node;
 	struct device *dev;
+	struct notify_dev notify_data;
+	struct class *switch_class;
+	atomic_t switch_count;
 
 	struct drm_bridge *bridge;
 	struct drm_panel *panel;
