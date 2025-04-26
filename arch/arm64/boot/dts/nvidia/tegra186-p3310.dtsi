@@ -19,6 +19,7 @@
 		i2c7 = "/i2c@31e0000";
 		mmc0 = "/mmc@3460000";
 		mmc1 = "/mmc@3400000";
+		mmc2 = "/mmc@3440000";
 		serial0 = &uarta;
 	};
 
@@ -147,7 +148,21 @@
 	/* SDMMC3 (SDIO) */
 	mmc@3440000 {
 		status = "okay";
+		bus-width = <4>;
+		non-removable;
+		power-gpios = <&gpio TEGRA186_MAIN_GPIO(N, 0) GPIO_ACTIVE_HIGH>;
 		vqmmc-supply = <&vddio_sdmmc3>;
+		vmmc-supply = <&vdd_1v8>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		wifi@1 {
+			compatible = "brcm,bcm4354-fmac", "brcm,bcm4329-fmac";
+			reg = <1>;
+			interrupt-parent = <&gpio_aon>;
+			interrupts = <TEGRA186_AON_GPIO(FF, 3) IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "host-wake";
+		};
 	};
 
 	/* SDMMC4 (eMMC) */
