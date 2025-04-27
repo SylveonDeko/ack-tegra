@@ -348,8 +348,8 @@
 
 					vddio_sdmmc3: ldo5 {
 						regulator-name = "VDDIO_SDMMC3_AP";
-						regulator-min-microvolt = <2800000>;
-						regulator-max-microvolt = <2800000>;
+						regulator-min-microvolt = <1800000>;
+						regulator-max-microvolt = <3300000>;
 					};
 
 					vdd_hdmi_1v05: ldo7 {
