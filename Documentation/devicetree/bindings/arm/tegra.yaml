@@ -240,6 +240,17 @@ properties:
           - const: google,smaug-rev1
           - const: google,smaug
           - const: nvidia,tegra210
+      - description: NVIDIA Shield TV 2015
+        items:
+          - const: nvidia,p2571-0930
+          - const: nvidia,foster_e
+          - const: nvidia,tegra210
+      - description: NVIDIA Shield TV Pro 2015
+        items:
+          - const: nvidia,p2571-0932
+          - const: nvidia,foster_e_hdd
+          - const: nvidia,foster_e
+          - const: nvidia,tegra210
       - description: Jetson TX2 Developer Kit
         items:
           - const: nvidia,p2771-0000
