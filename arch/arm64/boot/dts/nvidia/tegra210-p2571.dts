@@ -1329,6 +1329,11 @@
 		clock-frequency = <100000>;
 	};
 
+	hda@70030000 {
+		status = "okay";
+		nvidia,model = "NVIDIA P2571 HDA";
+	};
+
 	usb@70090000 {
 		phys = <&{/padctl@7009f000/pads/usb2/lanes/usb2-0}>,
 		       <&{/padctl@7009f000/pads/usb2/lanes/usb2-1}>,
