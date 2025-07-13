@@ -74,7 +74,74 @@
 		status = "okay";
 		clock-frequency = <400000>;
 
-		pmic: pmic@3c {
+		pmic_a: pmic@33 {
+			compatible = "maxim,max77812-regulator";
+			reg = <0x33>;
+			maxim,soft-start-slew-rate = <5000>;
+			maxim,shutdown-slew-rate = <5000>;
+			maxim,ramp-up-slew-rate = <5000>;
+			maxim,ramp-down-slew-rate = <5000>;
+			status = "okay";
+
+			/* interrupt-parent = <&gpio>; */
+			/* interrupts = <TEGRA_GPIO(K, 6) IRQ_TYPE_NONE>; */
+
+			regulators {
+				gpu_max_reg: m1vout {
+					regulator-name = "vdd-gpu";
+					regulator-min-microvolt = <250000>;
+					regulator-max-microvolt = <1525000>;
+					/* regulator-max-microamp = <10000000>; */ /* 0x33 cfg */
+					/* regulator-max-microamp = <15000000>; */ /* 0x31 cfg */
+					regulator-init-microvolt = <800000>;
+					regulator-ramp-delay = <5000>;
+					regulator-enable-ramp-delay = <5000>;
+					regulator-disable-ramp-delay = <5000>;
+					maxim,peak-current-limit-ua = <7200000>;
+				};
+
+				m2vout {
+					regulator-name = "vdd-mvout2";
+					regulator-min-microvolt = <250000>;
+					regulator-max-microvolt = <1525000>;
+					regulator-ramp-delay = <5000>;
+					regulator-enable-ramp-delay = <5000>;
+					regulator-disable-ramp-delay = <5000>;
+					maxim,peak-current-limit-ua = <7200000>;
+				};
+
+				ram_max_reg: m3vout {
+					status = "okay";
+					regulator-name = "vddio-ddr";
+					regulator-min-microvolt = <550000>; /* Set min lpddr4x normally allowed */
+					regulator-max-microvolt = <650000>; /* Set max lpddr4x normally allowed */
+					/* regulator-max-microamp = <5000000>; */
+					regulator-always-on;
+					regulator-boot-on;
+					/* regulator-init-microvolt = <600000>; */ /* Controlled by bootloader */
+					regulator-ramp-delay = <5000>;
+					regulator-enable-ramp-delay = <5000>;
+					regulator-disable-ramp-delay = <5000>;
+					maxim,peak-current-limit-ua = <7200000>;
+				};
+
+				cpu_max_reg: m4vout {
+					regulator-name = "vdd-cpu";
+					regulator-min-microvolt = <250000>;
+					regulator-max-microvolt = <1525000>;
+					/* regulator-max-microamp = <5000000>; */
+					regulator-always-on;
+					regulator-boot-on;
+					regulator-init-microvolt = <1000000>;
+					regulator-ramp-delay = <5000>;
+					regulator-enable-ramp-delay = <5000>;
+					regulator-disable-ramp-delay = <5000>;
+					maxim,peak-current-limit-ua = <7200000>;
+				};
+			};
+		};
+
+		pmic_b: pmic@3c {
 			compatible = "maxim,max77620";
 			reg = <0x3c>;
 			interrupts = <GIC_SPI 86 IRQ_TYPE_LEVEL_HIGH>;

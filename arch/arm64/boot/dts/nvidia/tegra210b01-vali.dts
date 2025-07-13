@@ -49,7 +49,7 @@
 	};
 
 	i2c@7000d000 {
-		pmic: pmic@3c {
+		pmic_b: pmic@3c {
 			regulators {
 				/* Vali: Powers LDO 2V8 for Sio VDD
 				 * Powers LDO 1V8 for I2C1 VDDQ and ALC5639.
