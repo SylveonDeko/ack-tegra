@@ -132,6 +132,7 @@
 		assigned-clock-rates = <199680000>, <199680000>;
 	};
 
+	/* Tegra210B01 has MBIST patched and is missing VI unit */
 	pmc@7000e400 {
 		compatible = "nvidia,tegra210b01-pmc";
 
