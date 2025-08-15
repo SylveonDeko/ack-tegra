@@ -2,6 +2,7 @@
 
 #include <linux/clk.h>
 #include <linux/delay.h>
+#include <linux/devfreq.h>
 #include <linux/dma-mapping.h>
 #include <linux/host1x.h>
 #include <linux/iommu.h>
@@ -30,6 +31,7 @@ struct nvenc {
 	struct host1x_channel *channel;
 	struct device *dev;
 	struct clk *clk;
+	struct devfreq *devfreq;
 
 	/* Platform configuration */
 	const struct nvenc_config *config;
@@ -44,6 +46,74 @@ static inline void nvenc_writel(struct nvenc *nvenc, u32 value,
 				unsigned int offset)
 {
 	writel(value, nvenc->regs + offset);
+}
+
+static int nvenc_devfreq_target(struct device *dev, unsigned long *freq,
+				u32 flags)
+{
+	struct nvenc *nvenc = dev_get_drvdata(dev);
+	int err;
+
+	err = clk_set_rate(nvenc->clk, *freq);
+	if (err < 0)
+		return err;
+
+	*freq = clk_get_rate(nvenc->clk);
+
+	return 0;
+}
+
+static int nvenc_devfreq_get_cur_freq(struct device *dev, unsigned long *freq)
+{
+	struct nvenc *nvenc = dev_get_drvdata(dev);
+
+	*freq = clk_get_rate(nvenc->clk);
+
+	return 0;
+}
+
+static struct devfreq_dev_profile nvenc_devfreq_profile = {
+	.polling_ms = 50,
+	.target = nvenc_devfreq_target,
+	.get_cur_freq = nvenc_devfreq_get_cur_freq,
+};
+
+static int nvenc_devfreq_init(struct nvenc *nvenc)
+{
+	unsigned long max_rate = clk_round_rate(nvenc->clk, ULONG_MAX);
+	unsigned long min_rate = clk_round_rate(nvenc->clk, 0);
+	unsigned long margin = clk_round_rate(nvenc->clk, min_rate + 1) - min_rate;
+	unsigned long rate = min_rate;
+	unsigned int hw_rates = ((max_rate - min_rate) / margin) + 1;
+	struct devfreq *devfreq;
+
+	if (min_rate == max_rate) {
+		dev_info(nvenc->dev, "Only one supported clock rate, disabling devfreq\n");
+		return 0;
+	}
+
+	// Only allow up to 20 rates
+	if (hw_rates > 20)
+		margin *= DIV_ROUND_UP(hw_rates, 20);
+
+	while (rate < max_rate) {
+		dev_pm_opp_add(nvenc->dev, rate, 0);
+		rate += margin;
+	}
+
+	// The margin step may not fall on max rate exactly, so add max rate explicitly
+	dev_pm_opp_add(nvenc->dev, max_rate, 0);
+
+	devfreq = devm_devfreq_add_device(nvenc->dev,
+					  &nvenc_devfreq_profile,
+					  DEVFREQ_GOV_USERSPACE,
+					  NULL);
+	if (IS_ERR(devfreq))
+		return PTR_ERR(devfreq);
+
+	nvenc->devfreq = devfreq;
+
+	return 0;
 }
 
 static int nvenc_init(struct host1x_client *client)
@@ -248,6 +318,12 @@ static __maybe_unused int nvenc_runtime_resume(struct device *dev)
 	if (err < 0)
 		goto disable_clk;
 
+	if (nvenc->devfreq) {
+		err = devfreq_resume_device(nvenc->devfreq);
+		if (err < 0)
+			goto disable_clk;
+	}
+
 	return 0;
 
 disable_clk:
@@ -258,6 +334,13 @@ disable_clk:
 static __maybe_unused int nvenc_runtime_suspend(struct device *dev)
 {
 	struct nvenc *nvenc = dev_get_drvdata(dev);
+	int err;
+
+	if (nvenc->devfreq) {
+		err = devfreq_suspend_device(nvenc->devfreq);
+		if (err < 0)
+			return err;
+	}
 
 	host1x_channel_stop(nvenc->channel);
 
@@ -411,12 +494,20 @@ static int nvenc_probe(struct platform_device *pdev)
 		goto exit_falcon;
 	}
 
+	err = nvenc_devfreq_init(nvenc);
+	if (err < 0) {
+		dev_err(&pdev->dev, "failed to init devfreq: %d\n", err);
+		goto unregister_client;
+	}
+
 	pm_runtime_use_autosuspend(dev);
 	pm_runtime_set_autosuspend_delay(dev, 500);
 	devm_pm_runtime_enable(dev);
 
 	return 0;
 
+unregister_client:
+	host1x_client_unregister(&nvenc->client.base);
 exit_falcon:
 	falcon_exit(&nvenc->falcon);
 

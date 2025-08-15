@@ -5,6 +5,7 @@
 
 #include <linux/clk.h>
 #include <linux/delay.h>
+#include <linux/devfreq.h>
 #include <linux/dma-mapping.h>
 #include <linux/host1x.h>
 #include <linux/iommu.h>
@@ -43,6 +44,7 @@ struct nvdec {
 	struct clk_bulk_data clks[3];
 	unsigned int num_clks;
 	struct reset_control *reset;
+	struct devfreq *devfreq;
 
 	/* Platform configuration */
 	const struct nvdec_config *config;
@@ -61,6 +63,75 @@ static inline void nvdec_writel(struct nvdec *nvdec, u32 value,
 				unsigned int offset)
 {
 	writel(value, nvdec->regs + offset);
+}
+
+static int nvdec_devfreq_target(struct device *dev, unsigned long *freq,
+				u32 flags)
+{
+	struct nvdec *nvdec = dev_get_drvdata(dev);
+	int err;
+
+	err = clk_set_rate(nvdec->clks[0].clk, *freq);
+	if (err < 0)
+		return err;
+
+	*freq = clk_get_rate(nvdec->clks[0].clk);
+
+	return 0;
+}
+
+static int nvdec_devfreq_get_cur_freq(struct device *dev, unsigned long *freq)
+{
+	struct nvdec *nvdec = dev_get_drvdata(dev);
+
+	*freq = clk_get_rate(nvdec->clks[0].clk);
+
+	return 0;
+}
+
+static struct devfreq_dev_profile nvdec_devfreq_profile = {
+	.polling_ms = 50,
+	.target = nvdec_devfreq_target,
+	.get_cur_freq = nvdec_devfreq_get_cur_freq,
+};
+
+static int nvdec_devfreq_init(struct nvdec *nvdec)
+{
+	struct clk *clk = nvdec->clks[0].clk;
+	unsigned long max_rate = clk_round_rate(clk, ULONG_MAX);
+	unsigned long min_rate = clk_round_rate(clk, 0);
+	unsigned long margin = clk_round_rate(clk, min_rate + 1) - min_rate;
+	unsigned long rate = min_rate;
+	unsigned int hw_rates = ((max_rate - min_rate) / margin) + 1;
+	struct devfreq *devfreq;
+
+	if (min_rate == max_rate) {
+		dev_info(nvdec->dev, "Only one supported clock rate, disabling devfreq\n");
+		return 0;
+	}
+
+	// Only allow up to 20 rates
+	if (hw_rates > 20)
+		margin *= DIV_ROUND_UP(hw_rates, 20);
+
+	while (rate < max_rate) {
+		dev_pm_opp_add(nvdec->dev, rate, 0);
+		rate += margin;
+	}
+
+	// The margin step may not fall on max rate exactly, so add max rate explicitly
+	dev_pm_opp_add(nvdec->dev, max_rate, 0);
+
+	devfreq = devm_devfreq_add_device(nvdec->dev,
+					  &nvdec_devfreq_profile,
+					  DEVFREQ_GOV_USERSPACE,
+					  NULL);
+	if (IS_ERR(devfreq))
+		return PTR_ERR(devfreq);
+
+	nvdec->devfreq = devfreq;
+
+	return 0;
 }
 
 static int nvdec_boot_falcon(struct nvdec *nvdec)
@@ -329,6 +400,12 @@ static __maybe_unused int nvdec_runtime_resume(struct device *dev)
 			goto disable;
 	}
 
+	if (nvdec->devfreq) {
+		err = devfreq_resume_device(nvdec->devfreq);
+		if (err < 0)
+			goto disable;
+	}
+
 	return 0;
 
 disable:
@@ -339,6 +416,13 @@ disable:
 static __maybe_unused int nvdec_runtime_suspend(struct device *dev)
 {
 	struct nvdec *nvdec = dev_get_drvdata(dev);
+	int err;
+
+	if (nvdec->devfreq) {
+		err = devfreq_suspend_device(nvdec->devfreq);
+		if (err < 0)
+			return err;
+	}
 
 	host1x_channel_stop(nvdec->channel);
 
@@ -530,12 +614,20 @@ static int nvdec_probe(struct platform_device *pdev)
 		goto exit_falcon;
 	}
 
+	err = nvdec_devfreq_init(nvdec);
+	if (err < 0) {
+		dev_err(&pdev->dev, "failed to init devfreq: %d\n", err);
+		goto unregister_client;
+	}
+
 	pm_runtime_enable(dev);
 	pm_runtime_use_autosuspend(dev);
 	pm_runtime_set_autosuspend_delay(dev, 500);
 
 	return 0;
 
+unregister_client:
+	host1x_client_unregister(&nvdec->client.base);
 exit_falcon:
 	falcon_exit(&nvdec->falcon);
 

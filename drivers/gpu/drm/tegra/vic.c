@@ -5,6 +5,7 @@
 
 #include <linux/clk.h>
 #include <linux/delay.h>
+#include <linux/devfreq.h>
 #include <linux/dma-mapping.h>
 #include <linux/host1x.h>
 #include <linux/iommu.h>
@@ -35,6 +36,7 @@ struct vic {
 	struct device *dev;
 	struct clk *clk;
 	struct reset_control *rst;
+	struct devfreq *devfreq;
 
 	bool can_use_context;
 
@@ -50,6 +52,74 @@ static inline struct vic *to_vic(struct tegra_drm_client *client)
 static void vic_writel(struct vic *vic, u32 value, unsigned int offset)
 {
 	writel(value, vic->regs + offset);
+}
+
+static int vic_devfreq_target(struct device *dev, unsigned long *freq,
+				u32 flags)
+{
+	struct vic *vic = dev_get_drvdata(dev);
+	int err;
+
+	err = clk_set_rate(vic->clk, *freq);
+	if (err < 0)
+		return err;
+
+	*freq = clk_get_rate(vic->clk);
+
+	return 0;
+}
+
+static int vic_devfreq_get_cur_freq(struct device *dev, unsigned long *freq)
+{
+	struct vic *vic = dev_get_drvdata(dev);
+
+	*freq = clk_get_rate(vic->clk);
+
+	return 0;
+}
+
+static struct devfreq_dev_profile vic_devfreq_profile = {
+	.polling_ms = 50,
+	.target = vic_devfreq_target,
+	.get_cur_freq = vic_devfreq_get_cur_freq,
+};
+
+static int vic_devfreq_init(struct vic *vic)
+{
+	unsigned long max_rate = clk_round_rate(vic->clk, ULONG_MAX);
+	unsigned long min_rate = clk_round_rate(vic->clk, 0);
+	unsigned long margin = clk_round_rate(vic->clk, min_rate + 1) - min_rate;
+	unsigned long rate = min_rate;
+	unsigned int hw_rates = ((max_rate - min_rate) / margin) + 1;
+	struct devfreq *devfreq;
+
+	if (min_rate == max_rate) {
+		dev_info(vic->dev, "Only one supported clock rate, disabling devfreq\n");
+		return 0;
+	}
+
+	// Only allow up to 20 rates
+	if (hw_rates > 20)
+		margin *= DIV_ROUND_UP(hw_rates, 20);
+
+	while (rate < max_rate) {
+		dev_pm_opp_add(vic->dev, rate, 0);
+		rate += margin;
+	}
+
+	// The margin step may not fall on max rate exactly, so add max rate explicitly
+	dev_pm_opp_add(vic->dev, max_rate, 0);
+
+	devfreq = devm_devfreq_add_device(vic->dev,
+					  &vic_devfreq_profile,
+					  DEVFREQ_GOV_USERSPACE,
+					  NULL);
+	if (IS_ERR(devfreq))
+		return PTR_ERR(devfreq);
+
+	vic->devfreq = devfreq;
+
+	return 0;
 }
 
 static int vic_boot(struct vic *vic)
@@ -328,6 +398,12 @@ static int __maybe_unused vic_runtime_resume(struct device *dev)
 	if (err < 0)
 		goto assert;
 
+	if (vic->devfreq) {
+		err = devfreq_resume_device(vic->devfreq);
+		if (err < 0)
+			goto assert;
+	}
+
 	return 0;
 
 assert:
@@ -341,6 +417,12 @@ static int __maybe_unused vic_runtime_suspend(struct device *dev)
 {
 	struct vic *vic = dev_get_drvdata(dev);
 	int err;
+
+	if (vic->devfreq) {
+		err = devfreq_suspend_device(vic->devfreq);
+		if (err < 0)
+			return err;
+	}
 
 	host1x_channel_stop(vic->channel);
 
@@ -520,12 +602,20 @@ static int vic_probe(struct platform_device *pdev)
 		goto exit_falcon;
 	}
 
+	err = vic_devfreq_init(vic);
+	if (err < 0) {
+		dev_err(&pdev->dev, "failed to init devfreq: %d\n", err);
+		goto unregister_client;
+	}
+
 	pm_runtime_enable(dev);
 	pm_runtime_use_autosuspend(dev);
 	pm_runtime_set_autosuspend_delay(dev, 500);
 
 	return 0;
 
+unregister_client:
+	host1x_client_unregister(&vic->client.base);
 exit_falcon:
 	falcon_exit(&vic->falcon);
 
