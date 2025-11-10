@@ -541,6 +541,10 @@ int tegra30_mc_probe(struct tegra_mc *mc)
 	if (err < 0)
 		return dev_err_probe(mc->dev, err, "failed to setup timings\n");
 
+	err = of_platform_populate(mc->dev->of_node, NULL, NULL, mc->dev);
+	if (err < 0)
+		return err;
+
 	return 0;
 }
 
