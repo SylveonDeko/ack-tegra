@@ -1492,6 +1492,18 @@
 		};
 	};
 
+	/* MMC/SD */
+	mmc@700b0000 {
+		status = "okay";
+		bus-width = <4>;
+
+		cd-gpios = <&gpio TEGRA_GPIO(Z, 1) GPIO_ACTIVE_LOW>;
+		disable-wp;
+
+		vqmmc-supply = <&vddio_sdmmc>;
+		vmmc-supply = <&vdd_3v3_sd>;
+	};
+
 	usb@700d0000 {
 		status = "okay";
 		phys = <&micro_b>;
