@@ -12,11 +12,11 @@
 int div_frac_get(unsigned long rate, unsigned parent_rate, u8 width,
 		 u8 frac_width, u8 flags)
 {
-	u64 divider_ux1 = parent_rate;
+	s64 divider_ux1 = parent_rate;
 	int mul;
 
 	if (!rate)
-		return 0;
+		return div_mask(width);
 
 	mul = 1 << frac_width;
 
@@ -30,9 +30,6 @@ int div_frac_get(unsigned long rate, unsigned parent_rate, u8 width,
 
 	if (flags & TEGRA_DIVIDER_INT)
 		divider_ux1 *= mul;
-
-	if (!div1_5_not_allowed && divider_ux1 < mul)
-		return 0;
 
 	divider_ux1 -= mul;
 
