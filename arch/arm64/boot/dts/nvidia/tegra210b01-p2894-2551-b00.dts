@@ -9,6 +9,28 @@
 	compatible = "nvidia,p2894-2551-b00", "nvidia,darcy", "nvidia,tegra210b01",
 		"nvidia,tegra210";
 
+	pcie@1003000 {
+		pci@1,0 {
+			phys = <&{/padctl@7009f000/pads/pcie/lanes/pcie-3}>,
+			       <&{/padctl@7009f000/pads/pcie/lanes/pcie-2}>;
+			phy-names = "pcie-0", "pcie-1";
+			status = "okay";
+
+			wifi@0,0 {
+				compatible = "brcm,bcm4356-fmac", "brcm,bcm4329-fmac";
+			};
+		};
+	};
+
+	gpio@6000d000 {
+		wlreg-hog {
+			gpio-hog;
+			gpios = <TEGRA_GPIO(H, 0) GPIO_ACTIVE_HIGH>;
+			output-high;
+			line-name = "wlreg_on";
+		};
+	};
+
 	pinmux@700008d4 {
 		pinmux {
 			pex_l0_rst_n_pa0 {
