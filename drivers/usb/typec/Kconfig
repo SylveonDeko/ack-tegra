@@ -68,6 +68,7 @@ config TYPEC_BM92TXX
 	tristate "Rohm Semiconductor BM92TXX USB Type-C Support"
 	depends on I2C
 	depends on USB_ROLE_SWITCH
+	depends on DRM
 	help
 	  Say Y or M here if your system has Rohm BM92TXX USB Type-C and
 	  Power Delivery controller.
