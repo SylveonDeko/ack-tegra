@@ -572,7 +572,8 @@ to_powergate(struct generic_pm_domain *domain)
 	return container_of(domain, struct tegra_powergate, genpd);
 }
 
-static u32 tegra_pmc_readl(struct tegra_pmc *pmc, unsigned long offset)
+// FIXME this prolly should not be public
+u32 tegra_pmc_readl(struct tegra_pmc *pmc, unsigned long offset)
 {
 	struct arm_smccc_res res;
 
@@ -593,6 +594,7 @@ static u32 tegra_pmc_readl(struct tegra_pmc *pmc, unsigned long offset)
 
 	return readl(pmc->base + offset);
 }
+EXPORT_SYMBOL(tegra_pmc_readl);
 
 static void tegra_pmc_writel(struct tegra_pmc *pmc, u32 value,
 			     unsigned long offset)
