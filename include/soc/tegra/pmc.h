@@ -149,12 +149,22 @@ enum tegra_io_pad {
 	TEGRA_IO_PAD_AO_HV,
 };
 
+struct tegra_br_cmd_cfg {
+	u32 dev;
+	u32 idx;
+	u32 val;
+};
+
 #ifdef CONFIG_SOC_TEGRA_PMC
 struct tegra_pmc *devm_tegra_pmc_get(struct device *dev);
 
 int tegra_pmc_powergate_power_on(struct tegra_pmc *pmc, unsigned int id);
 int tegra_pmc_powergate_power_off(struct tegra_pmc *pmc, unsigned int id);
 int tegra_pmc_powergate_remove_clamping(struct tegra_pmc *pmc, unsigned int id);
+
+int tegra_pmc_edit_bootrom_scratch_reset(struct tegra_pmc *pmc,
+	struct tegra_br_cmd_cfg *bcfg, u32 bcfg_size);
+u32 tegra_pmc_readl(struct tegra_pmc *pmc, unsigned long offset);
 
 /* Must be called with clk disabled, and returns with clk enabled */
 int tegra_pmc_powergate_sequence_power_up(struct tegra_pmc *pmc,
@@ -208,6 +218,19 @@ static inline int
 tegra_pmc_powergate_sequence_power_up(struct tegra_pmc *pmc, unsigned int id,
 				      struct clk *clk,
 				      struct reset_control *rst)
+{
+	return -ENOSYS;
+}
+
+static inline int
+tegra_pmc_edit_bootrom_scratch_reset(struct tegra_pmc *pmc,
+	struct tegra_br_cmd_cfg *bcfg, u32 bcfg_size)
+{
+	return -ENOSYS;
+}
+
+static inline u32
+tegra_pmc_readl(struct tegra_pmc *pmc, unsigned long offset)
 {
 	return -ENOSYS;
 }
