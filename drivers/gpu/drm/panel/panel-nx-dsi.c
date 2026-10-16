@@ -634,8 +634,6 @@ static int nx_panel_get_modes(struct drm_panel *panel,
 	connector->display_info.height_mm = 137;
 	connector->display_info.bpc = 8;
 
-	drm_connector_set_panel_orientation(connector, nx->orientation);
-
 	return 1;
 }
 

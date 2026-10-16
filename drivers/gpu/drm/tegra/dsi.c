@@ -1074,6 +1074,9 @@ static int tegra_dsi_init(struct host1x_client *client)
 					 &tegra_dsi_connector_helper_funcs);
 		dsi->output.connector.dpms = DRM_MODE_DPMS_OFF;
 
+		drm_connector_set_orientation_from_panel(
+			&dsi->output.connector, dsi->output.panel);
+
 		drm_simple_encoder_init(drm, &dsi->output.encoder,
 					DRM_MODE_ENCODER_DSI);
 		drm_encoder_helper_add(&dsi->output.encoder,
