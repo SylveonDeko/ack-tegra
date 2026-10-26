@@ -412,6 +412,7 @@ extern const struct gf100_gr_init gm107_gr_init_cbm_0[];
 void gm107_gr_init_bios(struct gf100_gr *);
 
 void gm200_gr_init_gpc_mmu(struct gf100_gr *);
+void gm200_gr_init_rop_active_fbps(struct gf100_gr *);
 
 struct gf100_gr_fwif {
 	int version;

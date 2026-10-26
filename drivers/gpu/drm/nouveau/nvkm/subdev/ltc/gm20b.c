@@ -27,32 +27,45 @@
 
 #include <linux/mm.h>
 
+static void
+gm20b_ltc_init_active_ltcs(struct nvkm_ltc *ltc)
+{
+	struct nvkm_device *device = ltc->subdev.device;
+
+	nvkm_wr32(device, 0x17e27c, ltc->ltc_nr);
+	nvkm_wr32(device, 0x17e000, ltc->ltc_nr);
+	nvkm_wr32(device, 0x100800, ltc->ltc_nr);
+}
+
 static int
 gm20b_ltc_oneinit(struct nvkm_ltc *ltc)
 {
 	struct nvkm_device *device = ltc->subdev.device;
 	struct nvkm_fb *fb = device->fb;
-	const u32 param = nvkm_rd32(device, 0x17e280);
-	const u32 tags_per_line = param & 0x0000ffff;
-	const u32 line_size = 512 << ((param & 0x0f000000) >> 24);
-	const u32 active = nvkm_rd32(device, 0x17e27c);
-	u32 tags, size, stride;
+	const u32 bits = (nvkm_rd32(device, 0x100c80) & 0x00001000) ? 16 : 17;
+	u32 param, tags_per_line, line_size, tags, size, stride;
 	u64 base;
 	int ret;
 
 	ltc->ltc_nr = nvkm_rd32(device, 0x12006c);
-	ltc->lts_nr = param >> 28;
 	ltc->num_tags = 0;
 
-	if (!tags_per_line || !ltc->ltc_nr || !ltc->lts_nr || !active || active > 2)
+	gm20b_ltc_init_active_ltcs(ltc);
+
+	param = nvkm_rd32(device, 0x17e280);
+	tags_per_line = param & 0x0000ffff;
+	line_size = 512 << ((param & 0x0f000000) >> 24);
+	ltc->lts_nr = param >> 28;
+
+	if (!tags_per_line || !ltc->lts_nr || !ltc->ltc_nr || ltc->ltc_nr > 2)
 		goto mm_init;
 
-	stride = line_size * ltc->lts_nr * max(active, ltc->ltc_nr);
-	tags = min_t(u64, totalram_pages() >> (17 - PAGE_SHIFT), 0x1ffff);
+	stride = line_size * ltc->lts_nr * ltc->ltc_nr;
+	tags = min_t(u64, totalram_pages() >> (17 - PAGE_SHIFT), 1 << bits);
 	size = DIV_ROUND_UP(tags, tags_per_line) * stride;
-	size += max(active, ltc->ltc_nr) << 11;
+	size += ltc->ltc_nr << 11;
 	size = ALIGN(size, 0x10000);
-	tags = min_t(u64, (u64)size * tags_per_line / stride, 0x1ffff);
+	tags = min_t(u64, (u64)size * tags_per_line / stride, 1 << bits);
 
 	ret = nvkm_memory_new(device, NVKM_MEM_TARGET_INST, size, 0x1000, true,
 			      &ltc->tag_ram);
@@ -61,8 +74,8 @@ gm20b_ltc_oneinit(struct nvkm_ltc *ltc)
 		goto mm_init;
 	}
 
-	base = DIV_ROUND_UP_ULL(nvkm_memory_addr(ltc->tag_ram), (u64)active << 11);
-	if (active == 2)
+	base = DIV_ROUND_UP_ULL(nvkm_memory_addr(ltc->tag_ram), ltc->ltc_nr << 11);
+	if (ltc->ltc_nr == 2)
 		base *= 2;
 
 	ltc->tag_base = base;
@@ -97,6 +110,7 @@ gm20b_ltc_init(struct nvkm_ltc *ltc)
 {
 	struct nvkm_device *device = ltc->subdev.device;
 
+	gm20b_ltc_init_active_ltcs(ltc);
 	nvkm_wr32(device, 0x17e318, nvkm_rd32(device, 0x140518) | 0x00008000);
 	nvkm_mask(device, 0x17e20c, 0x40300000, 0x00000000);
 	nvkm_wr32(device, 0x17e278, ltc->tag_base);
