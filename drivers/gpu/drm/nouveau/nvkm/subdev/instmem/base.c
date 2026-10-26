@@ -127,11 +127,13 @@ nvkm_instobj_new(struct nvkm_instmem *imem, u32 size, u32 align, bool zero, bool
 
 	if (!imem->func->zero && zero) {
 		void __iomem *map = nvkm_kmap(memory);
+		u64 full = nvkm_memory_size(memory);
+
 		if (unlikely(!map)) {
-			for (offset = 0; offset < size; offset += 4)
+			for (offset = 0; offset < full; offset += 4)
 				nvkm_wo32(memory, offset, 0x00000000);
 		} else {
-			memset_io(map, 0x00, size);
+			memset_io(map, 0x00, full);
 		}
 		nvkm_done(memory);
 	}
