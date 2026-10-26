@@ -249,6 +249,15 @@ struct init_cmd init_cmds_PANEL_AUO_A062TAN01[] = {
 		5,
 	},
 	{ MIPI_DCS_PRIV_SET_POWER_CONTROL, 6, { 0x48, 0x11, 0x71, 0x09, 0x32, 0x14 } },
+	{
+		0xFF,
+		5,
+	},
+	{ MIPI_DCS_SET_DISPLAY_ON, 2, { 0x00, 0x0 } },
+	{
+		0xFF,
+		20,
+	},
 	{ MIPI_DCS_NOP, -1, { 0x00 } },
 };
 
@@ -304,7 +313,15 @@ struct init_cmd init_cmds_PANEL_INL_P062CCA_AZ1[] = {
 		5,
 	},
 	{ MIPI_DCS_PRIV_SET_POWER_CONTROL, 6, { 0x48, 0x15, 0x75, 0x09, 0x32, 0x14 } },
-
+	{
+		0xFF,
+		5,
+	},
+	{ MIPI_DCS_SET_DISPLAY_ON, 2, { 0x00, 0x0 } },
+	{
+		0xFF,
+		20,
+	},
 	{ MIPI_DCS_NOP, -1, { 0x00 } },
 };
 
