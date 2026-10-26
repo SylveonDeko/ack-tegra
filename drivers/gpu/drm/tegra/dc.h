@@ -155,6 +155,7 @@ struct tegra_dc_window {
 	unsigned int stride[2];
 	unsigned long base[3];
 	unsigned int zpos;
+	unsigned int blend_mode;
 	bool reflect_x;
 	bool reflect_y;
 

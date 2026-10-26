@@ -394,14 +394,25 @@ static void tegra_plane_setup_blending(struct tegra_plane *plane,
 {
 	u32 value;
 
-	value = BLEND_FACTOR_DST_ALPHA_ZERO | BLEND_FACTOR_SRC_ALPHA_K2 |
-		BLEND_FACTOR_DST_COLOR_NEG_K1_TIMES_SRC |
-		BLEND_FACTOR_SRC_COLOR_K1_TIMES_SRC;
-	tegra_plane_writel(plane, value, DC_WIN_BLEND_MATCH_SELECT);
+	switch (window->blend_mode) {
+	case DRM_MODE_BLEND_PIXEL_NONE:
+		value = BLEND_FACTOR_DST_COLOR_ZERO |
+			BLEND_FACTOR_SRC_COLOR_ONE;
+		break;
 
-	value = BLEND_FACTOR_DST_ALPHA_ZERO | BLEND_FACTOR_SRC_ALPHA_K2 |
-		BLEND_FACTOR_DST_COLOR_NEG_K1_TIMES_SRC |
-		BLEND_FACTOR_SRC_COLOR_K1_TIMES_SRC;
+	case DRM_MODE_BLEND_PREMULTI:
+		value = BLEND_FACTOR_DST_COLOR_NEG_K1_TIMES_SRC |
+			BLEND_FACTOR_SRC_COLOR_K1;
+		break;
+
+	default:
+		value = BLEND_FACTOR_DST_COLOR_NEG_K1_TIMES_SRC |
+			BLEND_FACTOR_SRC_COLOR_K1_TIMES_SRC;
+		break;
+	}
+
+	value |= BLEND_FACTOR_DST_ALPHA_ZERO | BLEND_FACTOR_SRC_ALPHA_K2;
+	tegra_plane_writel(plane, value, DC_WIN_BLEND_MATCH_SELECT);
 	tegra_plane_writel(plane, value, DC_WIN_BLEND_NOMATCH_SELECT);
 
 	value = K2(255) | K1(255) | WINDOW_LAYER_DEPTH(255 - window->zpos);
@@ -854,6 +865,7 @@ static void tegra_plane_atomic_update(struct drm_plane *plane,
 
 	/* copy from state */
 	window.zpos = new_state->normalized_zpos;
+	window.blend_mode = new_state->pixel_blend_mode;
 	window.tiling = tegra_plane_state->tiling;
 	window.format = tegra_plane_state->format;
 	window.swap = tegra_plane_state->swap;
@@ -938,6 +950,12 @@ static struct drm_plane *tegra_primary_plane_create(struct drm_device *drm,
 
 	drm_plane_helper_add(&plane->base, &tegra_plane_helper_funcs);
 	drm_plane_create_zpos_property(&plane->base, plane->index, 0, 255);
+
+	if (!dc->soc->has_legacy_blending)
+		drm_plane_create_blend_mode_property(&plane->base,
+						     BIT(DRM_MODE_BLEND_PIXEL_NONE) |
+						     BIT(DRM_MODE_BLEND_PREMULTI) |
+						     BIT(DRM_MODE_BLEND_COVERAGE));
 
 	err = drm_plane_create_rotation_property(&plane->base,
 						 DRM_MODE_ROTATE_0,
@@ -1393,6 +1411,12 @@ static struct drm_plane *tegra_dc_overlay_plane_create(struct drm_device *drm,
 
 	drm_plane_helper_add(&plane->base, &tegra_plane_helper_funcs);
 	drm_plane_create_zpos_property(&plane->base, plane->index, 0, 255);
+
+	if (!dc->soc->has_legacy_blending)
+		drm_plane_create_blend_mode_property(&plane->base,
+						     BIT(DRM_MODE_BLEND_PIXEL_NONE) |
+						     BIT(DRM_MODE_BLEND_PREMULTI) |
+						     BIT(DRM_MODE_BLEND_COVERAGE));
 
 	err = drm_plane_create_rotation_property(&plane->base,
 						 DRM_MODE_ROTATE_0,
