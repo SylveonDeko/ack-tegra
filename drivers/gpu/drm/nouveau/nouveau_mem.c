@@ -33,6 +33,15 @@
 #include <nvif/if900b.h>
 #include <nvif/if900d.h>
 
+static bool
+nouveau_mem_cache_sysmem(struct nouveau_mem *mem)
+{
+	struct nouveau_bo *nvbo = mem->base.bo ? nouveau_bo(mem->base.bo) : NULL;
+
+	return nvbo && !nvbo->internal && !nvbo->force_coherent &&
+	       nouveau_cli_cache_sysmem(&mem->drm->client);
+}
+
 int
 nouveau_mem_map(struct nouveau_mem *mem,
 		struct nvif_vmm *vmm, struct nvif_vma *vma)
@@ -61,7 +70,7 @@ nouveau_mem_map(struct nouveau_mem *mem,
 		if (mem->mem.type & NVIF_MEM_VRAM)
 			args.gf100.vol = 0;
 		else
-			args.gf100.vol = 1;
+			args.gf100.vol = !nouveau_mem_cache_sysmem(mem);
 		args.gf100.ro = 0;
 		args.gf100.priv = 0;
 		args.gf100.kind = mem->kind;

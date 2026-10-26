@@ -131,6 +131,13 @@ nouveau_cli_uvmm(struct nouveau_cli *cli)
 	return cli ? cli->uvmm.ptr : NULL;
 }
 
+static inline bool
+nouveau_cli_cache_sysmem(struct nouveau_cli *cli)
+{
+	return cli->device.info.platform == NV_DEVICE_INFO_V0_SOC &&
+	       cli->device.info.family < NV_DEVICE_INFO_V0_VOLTA;
+}
+
 static inline struct nouveau_uvmm *
 nouveau_cli_uvmm_locked(struct nouveau_cli *cli)
 {

@@ -23,6 +23,7 @@
 #include "vmm.h"
 
 #include <subdev/fb.h>
+#include <subdev/ltc.h>
 
 static void
 nvkm_vmm_pt_del(struct nvkm_vmm_pt **ppgt)
@@ -1430,6 +1431,18 @@ nvkm_vmm_unmap_region(struct nvkm_vmm *vmm, struct nvkm_vma *vma)
 	nvkm_vmm_node_merge(vmm, prev, vma, next, vma->size);
 }
 
+static void
+nvkm_vmm_unmap_l2(struct nvkm_vmm *vmm)
+{
+	struct nvkm_device *device = vmm->mmu->subdev.device;
+
+	if (!device->ltc || (device->fb && device->fb->ram))
+		return;
+
+	nvkm_ltc_flush(device->ltc);
+	nvkm_ltc_invalidate(device->ltc);
+}
+
 void
 nvkm_vmm_unmap_locked(struct nvkm_vmm *vmm, struct nvkm_vma *vma, bool pfn)
 {
@@ -1442,6 +1455,7 @@ nvkm_vmm_unmap_locked(struct nvkm_vmm *vmm, struct nvkm_vma *vma, bool pfn)
 		nvkm_vmm_ptes_unmap(vmm, page, vma->addr, vma->size, vma->sparse, pfn);
 	}
 
+	nvkm_vmm_unmap_l2(vmm);
 	nvkm_vmm_unmap_region(vmm, vma);
 }
 
@@ -1876,6 +1890,7 @@ nvkm_vmm_raw_unmap(struct nvkm_vmm *vmm, u64 addr, u64 size,
 	const struct nvkm_vmm_page *page = &vmm->func->page[refd];
 
 	nvkm_vmm_ptes_unmap(vmm, page, addr, size, sparse, false);
+	nvkm_vmm_unmap_l2(vmm);
 }
 
 void

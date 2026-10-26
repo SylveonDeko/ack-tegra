@@ -89,6 +89,7 @@ void nv17_fence_resume(struct nouveau_drm *drm);
 int nv50_fence_create(struct nouveau_drm *);
 int nv84_fence_create(struct nouveau_drm *);
 int nvc0_fence_create(struct nouveau_drm *);
+int nvc0_fence_invalidate_sysmem(struct nouveau_channel *);
 int gv100_fence_create(struct nouveau_drm *);
 
 struct nv84_fence_chan {

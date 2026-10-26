@@ -97,5 +97,6 @@ nouveau_sgdma_create_ttm(struct ttm_buffer_object *bo, uint32_t page_flags)
 		kfree(nvbe);
 		return NULL;
 	}
+	nvbo->cpu_dirty = true;
 	return &nvbe->ttm;
 }

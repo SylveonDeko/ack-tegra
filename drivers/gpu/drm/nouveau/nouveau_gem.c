@@ -55,6 +55,7 @@ static vm_fault_t nouveau_ttm_fault(struct vm_fault *vmf)
 		goto error_unlock;
 
 	nouveau_bo_del_io_reserve_lru(bo);
+	nouveau_bo(bo)->cpu_mapped = true;
 	prot = vm_get_page_prot(vma->vm_flags);
 	ret = ttm_bo_vm_fault_reserved(vmf, prot, TTM_BO_VM_NUM_PREFAULT);
 	nouveau_bo_add_io_reserve_lru(bo);
@@ -737,6 +738,13 @@ nouveau_gem_pushbuf_reloc_apply(struct nouveau_cli *cli,
 		nouveau_bo_wr32(nvbo, r->reloc_bo_offset >> 2, data);
 	}
 
+	for (i = 0; i < req->nr_buffers; i++) {
+		struct nouveau_bo *nvbo = (void *)(unsigned long)bo[i].user_priv;
+
+		if (nvbo->validate_mapped && nouveau_cli_cache_sysmem(cli))
+			nouveau_bo_sync_for_device(nvbo);
+	}
+
 	return ret;
 }
 
@@ -851,6 +859,12 @@ revalidate:
 	}
 
 	if (chan->user.oclass >= NV50_CHANNEL_GPFIFO) {
+		ret = nvc0_fence_invalidate_sysmem(chan);
+		if (ret) {
+			NV_PRINTK(err, cli, "nv50cal_space: %d\n", ret);
+			goto out;
+		}
+
 		ret = nvif_chan_gpfifo_wait(&chan->chan, req->nr_push + 1, 16);
 		if (ret) {
 			NV_PRINTK(err, cli, "nv50cal_space: %d\n", ret);
@@ -862,7 +876,8 @@ revalidate:
 				bo[push[i].bo_index].user_priv;
 			u64 addr = vma->addr + push[i].offset;
 			u32 length = push[i].length & ~NOUVEAU_GEM_PUSHBUF_NO_PREFETCH;
-			bool no_prefetch = push[i].length & NOUVEAU_GEM_PUSHBUF_NO_PREFETCH;
+			bool no_prefetch = (push[i].length & NOUVEAU_GEM_PUSHBUF_NO_PREFETCH) ||
+					   (!i && nouveau_cli_cache_sysmem(chan->cli));
 
 			nvif_chan_gpfifo_push(&chan->chan, addr, length, no_prefetch);
 		}

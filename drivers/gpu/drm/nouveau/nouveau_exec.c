@@ -133,6 +133,12 @@ nouveau_exec_job_run(struct nouveau_job *job)
 	struct nouveau_fence *fence = exec_job->fence;
 	int i, ret;
 
+	ret = nvc0_fence_invalidate_sysmem(chan);
+	if (ret) {
+		NV_PRINTK(err, job->cli, "nv50cal_space: %d\n", ret);
+		return ERR_PTR(ret);
+	}
+
 	ret = nvif_chan_gpfifo_wait(&chan->chan, exec_job->push.count + 1, 16);
 	if (ret) {
 		NV_PRINTK(err, job->cli, "nv50cal_space: %d\n", ret);
@@ -141,7 +147,8 @@ nouveau_exec_job_run(struct nouveau_job *job)
 
 	for (i = 0; i < exec_job->push.count; i++) {
 		struct drm_nouveau_exec_push *p = &exec_job->push.s[i];
-		bool no_prefetch = p->flags & DRM_NOUVEAU_EXEC_PUSH_NO_PREFETCH;
+		bool no_prefetch = (p->flags & DRM_NOUVEAU_EXEC_PUSH_NO_PREFETCH) ||
+				   (!i && nouveau_cli_cache_sysmem(chan->cli));
 
 		nvif_chan_gpfifo_push(&chan->chan, p->va, p->va_len, no_prefetch);
 	}

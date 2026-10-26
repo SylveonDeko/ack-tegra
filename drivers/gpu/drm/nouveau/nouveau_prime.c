@@ -57,6 +57,7 @@ struct drm_gem_object *nouveau_gem_prime_import_sg_table(struct drm_device *dev,
 	}
 
 	nvbo->valid_domains = NOUVEAU_GEM_DOMAIN_GART;
+	nvbo->cpu_mapped = true;
 
 	nvbo->bo.base.funcs = &nouveau_gem_object_funcs;
 

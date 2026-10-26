@@ -252,6 +252,7 @@ nouveau_bo_alloc(struct nouveau_cli *cli, u64 *size, int *align, u32 domain,
 			nvbo->force_coherent = true;
 	}
 
+	nvbo->internal = internal;
 	nvbo->contig = !(tile_flags & NOUVEAU_GEM_TILE_NONCONTIG);
 
 	if (cli->device.info.family >= NV_DEVICE_INFO_V0_FERMI) {
@@ -694,6 +695,7 @@ nouveau_bo_map(struct nouveau_bo *nvbo)
 		return ret;
 
 	ret = ttm_bo_kmap(&nvbo->bo, 0, PFN_UP(nvbo->bo.base.size), &nvbo->kmap);
+	nvbo->cpu_dirty = true;
 
 	ttm_bo_unreserve(&nvbo->bo);
 	return ret;
@@ -804,6 +806,7 @@ int
 nouveau_bo_validate(struct nouveau_bo *nvbo, bool interruptible,
 		    bool no_wait_gpu)
 {
+	struct nouveau_drm *drm = nouveau_bdev(nvbo->bo.bdev);
 	struct ttm_operation_ctx ctx = { interruptible, no_wait_gpu };
 	int ret;
 
@@ -811,7 +814,11 @@ nouveau_bo_validate(struct nouveau_bo *nvbo, bool interruptible,
 	if (ret)
 		return ret;
 
-	nouveau_bo_sync_for_device(nvbo);
+	if (!nouveau_cli_cache_sysmem(&drm->client) ||
+	    nvbo->cpu_mapped || nvbo->cpu_dirty) {
+		nouveau_bo_sync_for_device(nvbo);
+		nvbo->cpu_dirty = false;
+	}
 
 	return 0;
 }
