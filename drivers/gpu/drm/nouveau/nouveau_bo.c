@@ -44,6 +44,9 @@
 #include <nvif/if500b.h>
 #include <nvif/if900b.h>
 
+#include <core/tegra.h>
+#include <subdev/ltc.h>
+
 static int nouveau_ttm_tt_bind(struct ttm_device *bdev, struct ttm_tt *ttm,
 			       struct ttm_resource *reg);
 static void nouveau_ttm_tt_unbind(struct ttm_device *bdev, struct ttm_tt *ttm);
@@ -710,8 +713,8 @@ nouveau_bo_unmap(struct nouveau_bo *nvbo)
 	ttm_bo_kunmap(&nvbo->kmap);
 }
 
-void
-nouveau_bo_sync_for_device(struct nouveau_bo *nvbo)
+static void
+__nouveau_bo_sync_for_device(struct nouveau_bo *nvbo, bool force)
 {
 	struct nouveau_drm *drm = nouveau_bdev(nvbo->bo.bdev);
 	struct ttm_tt *ttm_dma = (struct ttm_tt *)nvbo->bo.ttm;
@@ -725,7 +728,7 @@ nouveau_bo_sync_for_device(struct nouveau_bo *nvbo)
 	}
 
 	/* Don't waste time looping if the object is coherent */
-	if (nvbo->force_coherent)
+	if (nvbo->force_coherent && !force)
 		return;
 
 	i = 0;
@@ -744,6 +747,12 @@ nouveau_bo_sync_for_device(struct nouveau_bo *nvbo)
 					   num_pages * PAGE_SIZE, DMA_TO_DEVICE);
 		i += num_pages;
 	}
+}
+
+void
+nouveau_bo_sync_for_device(struct nouveau_bo *nvbo)
+{
+	__nouveau_bo_sync_for_device(nvbo, false);
 }
 
 void
@@ -1208,6 +1217,8 @@ nouveau_bo_move(struct ttm_buffer_object *bo, bool evict,
 
 	if (old_reg->mem_type == TTM_PL_SYSTEM &&
 	    new_reg->mem_type == TTM_PL_TT) {
+		if (nouveau_cli_cache_sysmem(&drm->client))
+			__nouveau_bo_sync_for_device(nvbo, true);
 		ttm_bo_move_null(bo, new_reg);
 		goto out;
 	}
@@ -1562,6 +1573,21 @@ nouveau_bo_delete_mem_notify(struct ttm_buffer_object *bo)
 	nouveau_bo_move_ntfy(bo, NULL);
 }
 
+static void
+nouveau_bo_swap_notify(struct ttm_buffer_object *bo)
+{
+	struct nouveau_drm *drm = nouveau_bdev(bo->bdev);
+	struct nvkm_device *device = nvxx_device(drm);
+
+	if (bo->destroy != nouveau_bo_del_ttm ||
+	    !nouveau_cli_cache_sysmem(&drm->client))
+		return;
+
+	if (device->ltc)
+		nvkm_ltc_flush(device->ltc);
+	nouveau_bo_sync_for_cpu(nouveau_bo(bo));
+}
+
 struct ttm_device_funcs nouveau_bo_driver = {
 	.ttm_tt_create = &nouveau_ttm_tt_create,
 	.ttm_tt_populate = &nouveau_ttm_tt_populate,
@@ -1570,6 +1596,7 @@ struct ttm_device_funcs nouveau_bo_driver = {
 	.eviction_valuable = ttm_bo_eviction_valuable,
 	.evict_flags = nouveau_bo_evict_flags,
 	.delete_mem_notify = nouveau_bo_delete_mem_notify,
+	.swap_notify = nouveau_bo_swap_notify,
 	.move = nouveau_bo_move,
 	.io_mem_reserve = &nouveau_ttm_io_mem_reserve,
 	.io_mem_free = &nouveau_ttm_io_mem_free,
