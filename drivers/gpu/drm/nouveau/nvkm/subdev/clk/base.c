@@ -609,8 +609,10 @@ nvkm_clk_init(struct nvkm_subdev *subdev)
 
 	nvkm_pstate_info(clk, &clk->bstate);
 
-	if (clk->func->init)
+	if (clk->func->init) {
+		clk->pstate = -1;
 		return clk->func->init(clk);
+	}
 
 	clk->astate = clk->state_nr - 1;
 	clk->dstate = 0;
