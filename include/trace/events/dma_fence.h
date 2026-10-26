@@ -9,11 +9,13 @@
 
 struct dma_fence;
 
-/*
- * Safe only for call sites which are guaranteed to not race with fence
- * signaling,holding the fence->lock and having checked for not signaled, or the
- * signaling path itself.
- */
+#define __dma_fence_trace_name(fence, name, fallback)			\
+	({								\
+		const struct dma_fence_ops *__ops =			\
+			rcu_dereference_raw((fence)->ops);		\
+		__ops ? __ops->name(fence) : (fallback);		\
+	})
+
 DECLARE_EVENT_CLASS(dma_fence,
 
 	TP_PROTO(struct dma_fence *fence),
@@ -21,8 +23,10 @@ DECLARE_EVENT_CLASS(dma_fence,
 	TP_ARGS(fence),
 
 	TP_STRUCT__entry(
-		__string(driver, fence->ops->get_driver_name(fence))
-		__string(timeline, fence->ops->get_timeline_name(fence))
+		__string(driver, __dma_fence_trace_name(fence, get_driver_name,
+							"detached-driver"))
+		__string(timeline, __dma_fence_trace_name(fence, get_timeline_name,
+							  "signaled-timeline"))
 		__field(unsigned int, context)
 		__field(unsigned int, seqno)
 	),
