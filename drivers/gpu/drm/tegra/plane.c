@@ -67,6 +67,7 @@ tegra_plane_atomic_duplicate_state(struct drm_plane *plane)
 	copy->swap = state->swap;
 	copy->reflect_x = state->reflect_x;
 	copy->reflect_y = state->reflect_y;
+	copy->transpose = state->transpose;
 	copy->opaque = state->opaque;
 	copy->total_peak_memory_bandwidth = state->total_peak_memory_bandwidth;
 	copy->peak_memory_bandwidth = state->peak_memory_bandwidth;

@@ -158,6 +158,7 @@ struct tegra_dc_window {
 	unsigned int blend_mode;
 	bool reflect_x;
 	bool reflect_y;
+	bool transpose;
 
 	struct tegra_bo_tiling tiling;
 	u32 format;
@@ -591,6 +592,7 @@ int tegra_dc_rgb_exit(struct tegra_dc *dc);
 #define DC_WIN_WIN_OPTIONS			0x700
 #define H_DIRECTION  (1 <<  0)
 #define V_DIRECTION  (1 <<  2)
+#define SCAN_COLUMN  (1 <<  4)
 #define COLOR_EXPAND (1 <<  6)
 #define H_FILTER     (1 <<  8)
 #define V_FILTER     (1 << 10)

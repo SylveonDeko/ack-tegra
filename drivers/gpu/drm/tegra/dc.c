@@ -424,8 +424,9 @@ tegra_plane_use_horizontal_filtering(struct tegra_plane *plane,
 				     const struct tegra_dc_window *window)
 {
 	struct tegra_dc *dc = plane->dc;
+	unsigned int src_w = window->transpose ? window->src.h : window->src.w;
 
-	if (window->src.w == window->dst.w)
+	if (src_w == window->dst.w)
 		return false;
 
 	if (plane->index == 0 && dc->soc->has_win_a_without_filters)
@@ -439,8 +440,9 @@ tegra_plane_use_vertical_filtering(struct tegra_plane *plane,
 				   const struct tegra_dc_window *window)
 {
 	struct tegra_dc *dc = plane->dc;
+	unsigned int src_h = window->transpose ? window->src.w : window->src.h;
 
-	if (window->src.h == window->dst.h)
+	if (src_h == window->dst.h)
 		return false;
 
 	if (plane->index == 0 && dc->soc->has_win_a_without_filters)
@@ -456,6 +458,7 @@ static void tegra_dc_setup_window(struct tegra_plane *plane,
 				  const struct tegra_dc_window *window)
 {
 	unsigned h_offset, v_offset, h_size, v_size, h_dda, v_dda, bpp;
+	unsigned int scan_w, scan_h, scan_x, scan_y;
 	struct tegra_dc *dc = plane->dc;
 	unsigned int planes;
 	u32 value;
@@ -480,10 +483,22 @@ static void tegra_dc_setup_window(struct tegra_plane *plane,
 	value = V_SIZE(window->dst.h) | H_SIZE(window->dst.w);
 	tegra_plane_writel(plane, value, DC_WIN_SIZE);
 
+	if (window->transpose) {
+		scan_w = window->src.h;
+		scan_h = window->src.w;
+		scan_x = window->src.y;
+		scan_y = window->src.x;
+	} else {
+		scan_w = window->src.w;
+		scan_h = window->src.h;
+		scan_x = window->src.x;
+		scan_y = window->src.y;
+	}
+
 	h_offset = window->src.x * bpp;
 	v_offset = window->src.y;
-	h_size = window->src.w * bpp;
-	v_size = window->src.h;
+	h_size = scan_w * bpp;
+	v_size = scan_h;
 
 	if (window->reflect_x)
 		h_offset += (window->src.w - 1) * bpp;
@@ -501,14 +516,14 @@ static void tegra_dc_setup_window(struct tegra_plane *plane,
 	if (yuv && planes > 1)
 		bpp = 2;
 
-	h_dda = compute_dda_inc(window->src.w, window->dst.w, false, bpp);
-	v_dda = compute_dda_inc(window->src.h, window->dst.h, true, bpp);
+	h_dda = compute_dda_inc(scan_w, window->dst.w, false, bpp);
+	v_dda = compute_dda_inc(scan_h, window->dst.h, true, bpp);
 
 	value = V_DDA_INC(v_dda) | H_DDA_INC(h_dda);
 	tegra_plane_writel(plane, value, DC_WIN_DDA_INC);
 
-	h_dda = compute_initial_dda(window->src.x);
-	v_dda = compute_initial_dda(window->src.y);
+	h_dda = compute_initial_dda(scan_x);
+	v_dda = compute_initial_dda(scan_y);
 
 	tegra_plane_writel(plane, h_dda, DC_WIN_H_INITIAL_DDA);
 	tegra_plane_writel(plane, v_dda, DC_WIN_V_INITIAL_DDA);
@@ -598,6 +613,9 @@ static void tegra_dc_setup_window(struct tegra_plane *plane,
 
 	if (window->reflect_y)
 		value |= V_DIRECTION;
+
+	if (window->transpose)
+		value |= SCAN_COLUMN;
 
 	if (tegra_plane_use_horizontal_filtering(plane, window)) {
 		/*
@@ -784,17 +802,21 @@ static int tegra_plane_atomic_check(struct drm_plane *plane,
 	if (tegra_fb_is_bottom_up(new_plane_state->fb))
 		rotation |= DRM_MODE_REFLECT_Y;
 
+	if (dc->soc->supports_block_linear)
+		supported_rotation |= DRM_MODE_ROTATE_90;
+
 	rotation = drm_rotation_simplify(rotation, supported_rotation);
 
-	if (rotation & DRM_MODE_REFLECT_X)
-		plane_state->reflect_x = true;
-	else
-		plane_state->reflect_x = false;
+	plane_state->transpose = rotation & DRM_MODE_ROTATE_90;
+	plane_state->reflect_x = !!(rotation & DRM_MODE_REFLECT_X) ^
+				 plane_state->transpose;
+	plane_state->reflect_y = !!(rotation & DRM_MODE_REFLECT_Y);
 
-	if (rotation & DRM_MODE_REFLECT_Y)
-		plane_state->reflect_y = true;
-	else
-		plane_state->reflect_y = false;
+	if (plane_state->transpose &&
+	    tiling->mode != TEGRA_BO_TILING_MODE_BLOCK) {
+		DRM_DEBUG_KMS("90 and 270 degree rotation need block linear\n");
+		return -EINVAL;
+	}
 
 	/*
 	 * Tegra doesn't support different strides for U and V planes so we
@@ -862,6 +884,7 @@ static void tegra_plane_atomic_update(struct drm_plane *plane,
 	window.bits_per_pixel = fb->format->cpp[0] * 8;
 	window.reflect_x = tegra_plane_state->reflect_x;
 	window.reflect_y = tegra_plane_state->reflect_y;
+	window.transpose = tegra_plane_state->transpose;
 
 	/* copy from state */
 	window.zpos = new_state->normalized_zpos;
@@ -961,6 +984,8 @@ static struct drm_plane *tegra_primary_plane_create(struct drm_device *drm,
 						 DRM_MODE_ROTATE_0,
 						 DRM_MODE_ROTATE_0 |
 						 DRM_MODE_ROTATE_180 |
+						 (dc->soc->supports_block_linear ?
+						  DRM_MODE_ROTATE_90 | DRM_MODE_ROTATE_270 : 0) |
 						 DRM_MODE_REFLECT_X |
 						 DRM_MODE_REFLECT_Y);
 	if (err < 0)
@@ -1422,6 +1447,8 @@ static struct drm_plane *tegra_dc_overlay_plane_create(struct drm_device *drm,
 						 DRM_MODE_ROTATE_0,
 						 DRM_MODE_ROTATE_0 |
 						 DRM_MODE_ROTATE_180 |
+						 (dc->soc->supports_block_linear ?
+						  DRM_MODE_ROTATE_90 | DRM_MODE_ROTATE_270 : 0) |
 						 DRM_MODE_REFLECT_X |
 						 DRM_MODE_REFLECT_Y);
 	if (err < 0)
