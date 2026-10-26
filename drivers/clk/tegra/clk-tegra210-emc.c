@@ -123,6 +123,22 @@ static struct clk *tegra210_clk_emc_find_parent(struct tegra210_clk_emc *emc,
 	return __clk_lookup(name);
 }
 
+static bool tegra210_clk_emc_same_pll(u8 a, u8 b)
+{
+	switch (a) {
+	case CLK_SRC_PLLM:
+	case CLK_SRC_PLLMB:
+		return b == CLK_SRC_PLLM || b == CLK_SRC_PLLMB;
+
+	case CLK_SRC_PLLM_UD:
+	case CLK_SRC_PLLMB_UD:
+		return b == CLK_SRC_PLLM_UD || b == CLK_SRC_PLLMB_UD;
+
+	default:
+		return a == b;
+	}
+}
+
 static int tegra210_clk_emc_set_rate(struct clk_hw *hw, unsigned long rate,
 				     unsigned long parent_rate)
 {
@@ -190,9 +206,12 @@ static int tegra210_clk_emc_set_rate(struct clk_hw *hw, unsigned long rate,
 
 		index = new_idx;
 		parent = new;
-	} else {
+	} else if (tegra210_clk_emc_same_pll(new_idx, old_idx)) {
 		index = old_idx;
 		parent = old;
+	} else {
+		index = new_idx;
+		parent = new;
 	}
 
 	clk = tegra210_clk_emc_find_parent(emc, index);

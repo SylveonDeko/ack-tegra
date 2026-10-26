@@ -14,7 +14,7 @@ static int tegra210_emc_table_device_init(struct reserved_mem *rmem,
 {
 	struct tegra210_emc *emc = dev_get_drvdata(dev);
 	struct tegra210_emc_timing *timings;
-	unsigned int i, count = 0;
+	unsigned int i, max, count = 0;
 
 	timings = memremap(rmem->base, rmem->size, MEMREMAP_WB);
 	if (!timings) {
@@ -22,7 +22,9 @@ static int tegra210_emc_table_device_init(struct reserved_mem *rmem,
 		return -ENOMEM;
 	}
 
-	for (i = 0; i < TEGRA_EMC_MAX_FREQS; i++) {
+	max = min_t(size_t, rmem->size / sizeof(*timings), TEGRA_EMC_MAX_FREQS);
+
+	for (i = 0; i < max; i++) {
 		if (timings[i].revision == 0)
 			break;
 
