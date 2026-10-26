@@ -1141,6 +1141,22 @@ static const struct drm_encoder_helper_funcs tegra_dsi_encoder_helper_funcs = {
 	.atomic_check = tegra_dsi_encoder_atomic_check,
 };
 
+static void tegra_dsi_set_panel_orientation(struct tegra_dsi *dsi)
+{
+	enum drm_panel_orientation orientation;
+
+	for_each_available_child_of_node_scoped(dsi->dev->of_node, np) {
+		if (of_drm_get_panel_orientation(np, &orientation))
+			continue;
+
+		if (orientation != DRM_MODE_PANEL_ORIENTATION_UNKNOWN) {
+			drm_connector_set_panel_orientation(&dsi->output.connector,
+							    orientation);
+			return;
+		}
+	}
+}
+
 static int tegra_dsi_init(struct host1x_client *client)
 {
 	struct drm_device *drm = dev_get_drvdata(client->host);
@@ -1168,6 +1184,7 @@ static int tegra_dsi_init(struct host1x_client *client)
 
 		drm_connector_attach_encoder(&dsi->output.connector,
 						  &dsi->output.encoder);
+		tegra_dsi_set_panel_orientation(dsi);
 		drm_connector_register(&dsi->output.connector);
 
 		err = tegra_output_init(drm, &dsi->output);
