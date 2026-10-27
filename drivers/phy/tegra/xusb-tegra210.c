@@ -835,6 +835,8 @@ static void tegra210_pex_uphy_disable(struct tegra_xusb_padctl *padctl)
 		clk_disable_unprepare(pcie->uphy_mgmt);
 
 	clk_disable_unprepare(pcie->pll);
+	if (pcie->hold_reset)
+		reset_control_assert(pcie->rst);
 }
 
 /* must be called under padctl->lock */
@@ -3067,6 +3069,9 @@ tegra210_pcie_pad_probe(struct tegra_xusb_padctl *padctl,
 		dev_err(&pad->dev, "failed to get PCIe pad reset: %d\n", err);
 		goto unregister;
 	}
+
+	pcie->hold_reset = of_property_read_bool(np,
+						 "nvidia,hold-reset-in-suspend");
 
 	err = tegra_xusb_pad_register(pad, &tegra210_pcie_phy_ops);
 	if (err < 0)

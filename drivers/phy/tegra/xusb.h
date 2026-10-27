@@ -246,6 +246,7 @@ struct tegra_xusb_pcie_pad {
 	struct clk *uphy_mgmt;
 
 	bool enable;
+	bool hold_reset;
 };
 
 static inline struct tegra_xusb_pcie_pad *

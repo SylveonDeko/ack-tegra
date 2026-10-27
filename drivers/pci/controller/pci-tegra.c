@@ -428,6 +428,7 @@ struct tegra_pcie {
 	struct reset_control *pcie_xrst;
 
 	bool legacy_phy;
+	bool reset_vgpio_mux;
 	struct phy *phy;
 
 	struct tegra_msi msi;
@@ -851,6 +852,17 @@ static void tegra_pcie_enable_wrap(void)
 	val &= ~MSELECT_CONFIG_ERR_RESP_EN_SLAVE1;
 	writel(val, msel_base);
 	iounmap(msel_base);
+}
+
+static void tegra_pcie_route_pex_pads(void)
+{
+	void __iomem *mux;
+
+#define APB_MISC_GP_VGPIO_GPIO_MUX_SEL	0x70000b74
+
+	mux = ioremap(APB_MISC_GP_VGPIO_GPIO_MUX_SEL, 4);
+	writel(0, mux);
+	iounmap(mux);
 }
 
 static void tegra_pcie_apply_sw_fixup(struct tegra_pcie_port *port)
@@ -1402,6 +1414,9 @@ static void tegra_pcie_enable_controller(struct tegra_pcie *pcie)
 	const struct tegra_pcie_soc *soc = pcie->soc;
 	struct tegra_pcie_port *port;
 	unsigned long value;
+
+	if (pcie->reset_vgpio_mux)
+		tegra_pcie_route_pex_pads();
 
 	/* enable PLL power down */
 	if (soc->has_aspm_l1ss) {
@@ -2439,6 +2454,9 @@ static int tegra_pcie_parse_dt(struct tegra_pcie *pcie)
 	u32 lanes = 0, mask = 0;
 	unsigned int lane = 0;
 	int err;
+
+	pcie->reset_vgpio_mux = of_property_read_bool(np,
+						      "nvidia,reset-vgpio-mux");
 
 	/* parse root ports */
 	for_each_child_of_node_scoped(np, port) {
