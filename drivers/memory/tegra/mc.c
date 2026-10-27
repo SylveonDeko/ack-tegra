@@ -552,8 +552,22 @@ int tegra30_mc_probe(struct tegra_mc *mc)
 	return 0;
 }
 
+static void tegra30_mc_suspend(struct tegra_mc *mc)
+{
+	tegra_smmu_suspend(mc->smmu);
+}
+
+/* SMMU state does not survive SC7 */
+static int tegra30_mc_resume(struct tegra_mc *mc)
+{
+	tegra_smmu_resume(mc->smmu);
+	return 0;
+}
+
 const struct tegra_mc_ops tegra30_mc_ops = {
 	.probe = tegra30_mc_probe,
+	.suspend = tegra30_mc_suspend,
+	.resume = tegra30_mc_resume,
 };
 #endif
 
@@ -1018,12 +1032,36 @@ static void tegra_mc_sync_state(struct device *dev)
 		icc_sync_state(dev);
 }
 
+static int tegra_mc_suspend(struct device *dev)
+{
+	struct tegra_mc *mc = dev_get_drvdata(dev);
+
+	if (mc->soc->ops && mc->soc->ops->suspend)
+		mc->soc->ops->suspend(mc);
+
+	return 0;
+}
+
+static int tegra_mc_resume(struct device *dev)
+{
+	struct tegra_mc *mc = dev_get_drvdata(dev);
+
+	if (mc->soc->ops && mc->soc->ops->resume)
+		return mc->soc->ops->resume(mc);
+
+	return 0;
+}
+
+static DEFINE_NOIRQ_DEV_PM_OPS(tegra_mc_pm_ops, tegra_mc_suspend,
+			       tegra_mc_resume);
+
 static struct platform_driver tegra_mc_driver = {
 	.driver = {
 		.name = "tegra-mc",
 		.of_match_table = tegra_mc_of_match,
 		.suppress_bind_attrs = true,
 		.sync_state = tegra_mc_sync_state,
+		.pm = pm_sleep_ptr(&tegra_mc_pm_ops),
 	},
 	.prevent_deferred_probe = true,
 	.probe = tegra_mc_probe,
