@@ -21,8 +21,6 @@
  */
 #include "nouveau_platform.h"
 
-#include <nvkm/subdev/clk/gk20a_devfreq.h>
-
 static int nouveau_platform_probe(struct platform_device *pdev)
 {
 	const struct nvkm_device_tegra_func *func;
@@ -45,12 +43,22 @@ static void nouveau_platform_remove(struct platform_device *pdev)
 #ifdef CONFIG_PM_SLEEP
 static int nouveau_platform_suspend(struct device *dev)
 {
-	return gk20a_devfreq_suspend(dev);
+	struct nouveau_drm *drm = dev_get_drvdata(dev);
+
+	if (!nvkm_device_tegra_can_suspend(nvxx_device(drm)))
+		return 0;
+
+	return nouveau_do_suspend(drm, false);
 }
 
 static int nouveau_platform_resume(struct device *dev)
 {
-	return gk20a_devfreq_resume(dev);
+	struct nouveau_drm *drm = dev_get_drvdata(dev);
+
+	if (!nvkm_device_tegra_can_suspend(nvxx_device(drm)))
+		return 0;
+
+	return nouveau_do_resume(drm, false);
 }
 
 static SIMPLE_DEV_PM_OPS(nouveau_pm_ops, nouveau_platform_suspend,
