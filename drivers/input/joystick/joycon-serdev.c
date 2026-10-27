@@ -579,6 +579,10 @@ struct joycon_ctlr {
 	u16 rumble_lh_freq;
 	u16 rumble_rl_freq;
 	u16 rumble_rh_freq;
+	u8 rumble_low_gain;
+	u8 rumble_high_gain;
+	u16 rumble_amp_weak;
+	u16 rumble_amp_strong;
 	u32 rumble_buf_avail;
 	bool rumble_keep_alive;
 
@@ -820,7 +824,7 @@ static int joycon_send_subcmd(struct joycon_ctlr *ctlr,
 	struct device *dev = &ctlr->sdev->dev;
 
 	spin_lock_irqsave(&ctlr->lock, flags);
-	memcpy(subcmd->rumble_data, ctlr->rumble_data[ctlr->rumble_queue_tail],
+	memcpy(subcmd->rumble_data, ctlr->rumble_data[ctlr->rumble_queue_head],
 	       JC_RUMBLE_DATA_SIZE);
 	spin_unlock_irqrestore(&ctlr->lock, flags);
 
@@ -2200,8 +2204,9 @@ static int joycon_send_rumble_data(struct joycon_ctlr *ctlr)
 		return -ENODEV;
 	}
 
-	memcpy(subcmd->rumble_data, ctlr->rumble_data[ctlr->rumble_queue_tail],
+	memcpy(subcmd->rumble_data, ctlr->rumble_data[ctlr->rumble_queue_head],
 	       JC_RUMBLE_DATA_SIZE);
+	ctlr->rumble_queue_tail = ctlr->rumble_queue_head;
 	/* Set keep alive flag */
 	memcpy(&rumble, subcmd->rumble_data, sizeof(rumble));
 	if (ctlr->ctlr_type == JOYCON_TYPE_LEFT) {
@@ -2307,7 +2312,8 @@ static struct joycon_rumble_amp_data joycon_find_rumble_amp(u16 amp)
 
 static void joycon_encode_rumble(u8 *data,
 				 u16 freq_low, u16 freq_high,
-				 u16 amp, bool left)
+				 u16 amp, bool left, u8 low_gain,
+				 u8 high_gain)
 {
 	struct joycon_rumble_freq_data freq_data_low;
 	struct joycon_rumble_freq_data freq_data_high;
@@ -2319,14 +2325,14 @@ static void joycon_encode_rumble(u8 *data,
 	freq_data_high = joycon_find_rumble_freq(freq_high);
 
 	if (left) {
-		amp_mod = (u32)amp * JOYCON_RUMBLE_AMP_COEFF1 / 100;
+		amp_mod = (u32)amp * JOYCON_RUMBLE_AMP_COEFF1 * high_gain / 10000;
 		amp_data_h = joycon_find_rumble_amp(amp_mod);
-		amp_mod = (u32)amp * JOYCON_RUMBLE_AMP_COEFF0 / 100;
+		amp_mod = (u32)amp * JOYCON_RUMBLE_AMP_COEFF0 * low_gain / 10000;
 		amp_data_l = joycon_find_rumble_amp(amp_mod);
 	} else {
-		amp_mod = (u32)amp * JOYCON_RUMBLE_AMP_COEFF2 / 100;
+		amp_mod = (u32)amp * JOYCON_RUMBLE_AMP_COEFF2 * high_gain / 10000;
 		amp_data_h = joycon_find_rumble_amp(amp_mod);
-		amp_mod = (u32)amp * JOYCON_RUMBLE_AMP_COEFF3 / 100;
+		amp_mod = (u32)amp * JOYCON_RUMBLE_AMP_COEFF3 * low_gain / 10000;
 		amp_data_l = joycon_find_rumble_amp(amp_mod);
 	}
 
@@ -2371,6 +2377,8 @@ static int joycon_set_rumble(struct joycon_ctlr *ctlr, u16 amp_weak, u16 amp_str
 	u16 freq_r_high;
 	u16 freq_l_low;
 	u16 freq_l_high;
+	u8 low_gain;
+	u8 high_gain;
 	bool removed;
 	unsigned long flags;
 
@@ -2379,15 +2387,21 @@ static int joycon_set_rumble(struct joycon_ctlr *ctlr, u16 amp_weak, u16 amp_str
 	freq_r_high = ctlr->rumble_rh_freq;
 	freq_l_low = ctlr->rumble_ll_freq;
 	freq_l_high = ctlr->rumble_lh_freq;
+	low_gain = ctlr->rumble_low_gain;
+	high_gain = ctlr->rumble_high_gain;
+	ctlr->rumble_amp_weak = amp_weak;
+	ctlr->rumble_amp_strong = amp_strong;
 	spin_unlock_irqrestore(&ctlr->lock, flags);
 
 	/* Right joy-con */
 	amp = amp_weak * (u32)JOYCON_RUMBLE_MAX_AMP / 65535;
-	joycon_encode_rumble(data + 4, freq_r_low, freq_r_high, amp, false);
+	joycon_encode_rumble(data + 4, freq_r_low, freq_r_high, amp, false,
+			     low_gain, high_gain);
 
 	/* Left joy-con */
 	amp = amp_strong * (u32)JOYCON_RUMBLE_MAX_AMP / 65535;
-	joycon_encode_rumble(data, freq_l_low, freq_l_high, amp, true);
+	joycon_encode_rumble(data, freq_l_low, freq_l_high, amp, true,
+			     low_gain, high_gain);
 
 	spin_lock_irqsave(&ctlr->lock, flags);
 	if (++ctlr->rumble_queue_head >= JC_RUMBLE_QUEUE_SIZE)
@@ -2417,6 +2431,98 @@ static int joycon_play_effect(struct input_dev *dev, void *data,
 				 effect->u.rumble.strong_magnitude,
 				 true);
 }
+
+static ssize_t rumble_frequency_show(struct device *dev,
+				     struct device_attribute *attr, char *buf)
+{
+	struct joycon_ctlr *ctlr = dev_get_drvdata(dev);
+	unsigned long flags;
+	u16 low, high;
+
+	spin_lock_irqsave(&ctlr->lock, flags);
+	if (ctlr->ctlr_type == JOYCON_TYPE_LEFT) {
+		low = ctlr->rumble_ll_freq;
+		high = ctlr->rumble_lh_freq;
+	} else {
+		low = ctlr->rumble_rl_freq;
+		high = ctlr->rumble_rh_freq;
+	}
+	spin_unlock_irqrestore(&ctlr->lock, flags);
+
+	return sysfs_emit(buf, "%u %u\n", low, high);
+}
+
+static ssize_t rumble_frequency_store(struct device *dev,
+				      struct device_attribute *attr,
+				      const char *buf, size_t count)
+{
+	struct joycon_ctlr *ctlr = dev_get_drvdata(dev);
+	unsigned long flags;
+	u16 low, high, weak, strong;
+	int n;
+
+	n = sscanf(buf, "%hu %hu", &low, &high);
+	if (n == 1)
+		high = low;
+	else if (n != 2)
+		return -EINVAL;
+
+	spin_lock_irqsave(&ctlr->lock, flags);
+	ctlr->rumble_ll_freq = low;
+	ctlr->rumble_lh_freq = high;
+	ctlr->rumble_rl_freq = low;
+	ctlr->rumble_rh_freq = high;
+	weak = ctlr->rumble_amp_weak;
+	strong = ctlr->rumble_amp_strong;
+	spin_unlock_irqrestore(&ctlr->lock, flags);
+
+	joycon_clamp_rumble_freqs(ctlr);
+	joycon_set_rumble(ctlr, weak, strong, true);
+
+	return count;
+}
+static DEVICE_ATTR_RW(rumble_frequency);
+
+static ssize_t rumble_band_gain_show(struct device *dev,
+				     struct device_attribute *attr, char *buf)
+{
+	struct joycon_ctlr *ctlr = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u %u\n", ctlr->rumble_low_gain,
+			  ctlr->rumble_high_gain);
+}
+
+static ssize_t rumble_band_gain_store(struct device *dev,
+				      struct device_attribute *attr,
+				      const char *buf, size_t count)
+{
+	struct joycon_ctlr *ctlr = dev_get_drvdata(dev);
+	unsigned long flags;
+	u8 low, high;
+	u16 weak, strong;
+
+	if (sscanf(buf, "%hhu %hhu", &low, &high) != 2 || low > 100 || high > 100)
+		return -EINVAL;
+
+	spin_lock_irqsave(&ctlr->lock, flags);
+	ctlr->rumble_low_gain = low;
+	ctlr->rumble_high_gain = high;
+	weak = ctlr->rumble_amp_weak;
+	strong = ctlr->rumble_amp_strong;
+	spin_unlock_irqrestore(&ctlr->lock, flags);
+
+	joycon_set_rumble(ctlr, weak, strong, true);
+
+	return count;
+}
+static DEVICE_ATTR_RW(rumble_band_gain);
+
+static struct attribute *joycon_attrs[] = {
+	&dev_attr_rumble_frequency.attr,
+	&dev_attr_rumble_band_gain.attr,
+	NULL,
+};
+ATTRIBUTE_GROUPS(joycon);
 #endif /* IS_ENABLED(CONFIG_JOYCON_SERDEV_FF) */
 
 static const unsigned int joycon_button_inputs_left[] = {
@@ -2568,6 +2674,8 @@ static int joycon_input_create(struct joycon_ctlr *ctlr)
 		ctlr->rumble_lh_freq = JC_RUMBLE_DFLT_HIGH_FREQ;
 		ctlr->rumble_rl_freq = JC_RUMBLE_DFLT_LOW_FREQ;
 		ctlr->rumble_rh_freq = JC_RUMBLE_DFLT_HIGH_FREQ;
+		ctlr->rumble_low_gain = 100;
+		ctlr->rumble_high_gain = 100;
 		joycon_clamp_rumble_freqs(ctlr);
 		joycon_set_rumble(ctlr, 0, 0, false);
 		ctlr->rumble_msecs = jiffies_to_msecs(jiffies);
@@ -3983,6 +4091,10 @@ static const struct of_device_id joycon_serdev_of_match[] = {
 };
 MODULE_DEVICE_TABLE(of, joycon_serdev_of_match);
 
+#if !IS_ENABLED(CONFIG_JOYCON_SERDEV_FF)
+#define joycon_groups NULL
+#endif
+
 static DEFINE_SIMPLE_DEV_PM_OPS(joycon_serdev_pm_ops, joycon_serdev_suspend,
 				joycon_serdev_resume);
 
@@ -3993,6 +4105,7 @@ static struct serdev_device_driver joycon_serdev_driver = {
 		.name = "joycon_serdev",
 		.of_match_table = joycon_serdev_of_match,
 		.pm = pm_sleep_ptr(&joycon_serdev_pm_ops),
+		.dev_groups = joycon_groups,
 	},
 };
 module_serdev_device_driver(joycon_serdev_driver);
