@@ -341,6 +341,7 @@
 #define PD_15V_CHARGING_CURRENT_LIMIT_MA   1200u
 
 #define NON_PD_POWER_RESERVE_UA   2500000u
+#define USB_DEFAULT_CURRENT_LIMIT_UA   500000u
 #define PD_POWER_RESERVE_UA       4500000u
 
 #define PD_INPUT_CURRENT_LIMIT_MIN_MA   0u
@@ -427,6 +428,7 @@ struct bm92t_info {
 	struct regulator *vbus_reg;
 	bool vbus_suspended;
 	bool pd_charging_enabled;
+	bool usb_charging;
 	unsigned int fw_type;
 	unsigned int fw_revision;
 
@@ -951,23 +953,26 @@ static int bm92t_psy_get_property(struct power_supply *psy,
 				  union power_supply_propval *val)
 {
 	struct bm92t_info *info = power_supply_get_drvdata(psy);
-	bool online = info->pd_charging_enabled;
+	bool pd = info->pd_charging_enabled;
+	bool online = pd || info->usb_charging;
 
 	switch (psp) {
 	case POWER_SUPPLY_PROP_ONLINE:
 		val->intval = online;
 		break;
 	case POWER_SUPPLY_PROP_USB_TYPE:
-		val->intval = online ? POWER_SUPPLY_USB_TYPE_PD :
-				       POWER_SUPPLY_USB_TYPE_C;
+		val->intval = pd ? POWER_SUPPLY_USB_TYPE_PD :
+				    POWER_SUPPLY_USB_TYPE_C;
 		break;
 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
 	case POWER_SUPPLY_PROP_VOLTAGE_MAX:
-		val->intval = online ?
-			pdo_fixed_voltage(info->cable.pdo) * 1000 : 0;
+		val->intval = pd ?
+			pdo_fixed_voltage(info->cable.pdo) * 1000 :
+			(online ? 5000000 : 0);
 		break;
 	case POWER_SUPPLY_PROP_CURRENT_MAX:
-		val->intval = online ? info->cable.charging_limit * 1000 : 0;
+		val->intval = pd ? info->cable.charging_limit * 1000 :
+			(online ? USB_DEFAULT_CURRENT_LIMIT_UA : 0);
 		break;
 	default:
 		return -EINVAL;
@@ -1396,9 +1401,10 @@ src_fault:
 			bm92t_set_vbus_enable(info, false);
 
 			/* Disable charging */
-			if (info->pd_charging_enabled) {
+			if (info->pd_charging_enabled || info->usb_charging) {
 				bm92t_set_current_limit(info, 0);
 				info->pd_charging_enabled = false;
+				info->usb_charging = false;
 				power_supply_changed(info->psy);
 			}
 
@@ -1473,6 +1479,12 @@ handle_new_state:
 			/* Negotiate new power profile */
 			if (!bm92t_check_pdo(info)) {
 				dev_info(dev, "Power Negotiation not supported\n");
+				if (!info->usb_charging) {
+					bm92t_set_current_limit(info,
+						USB_DEFAULT_CURRENT_LIMIT_UA);
+					info->usb_charging = true;
+					power_supply_changed(info->psy);
+				}
 				bm92t_state_machine(info, INIT_STATE);
 				msleep(550); /* WAR: charger good power test */
 				goto init_contract_out;
