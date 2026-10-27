@@ -1833,15 +1833,15 @@ EXPORT_SYMBOL(tegra_dfll_suspend);
 /**
  * tegra_dfll_resume - reinitialize DFLL on resume
  * @dev: DFLL instance
- *
- * DFLL is disabled and reset during suspend and resume.
- * So, reinitialize the DFLL IP block back for use.
- * DFLL clock is enabled later in closed loop mode by CPUFreq
- * driver before switching its clock source to DFLL output.
  */
 int tegra_dfll_resume(struct device *dev)
 {
 	struct tegra_dfll *td = dev_get_drvdata(dev);
+	enum dfll_ctrl_mode mode = td->mode;
+
+	if (dfll_is_running(td) &&
+	    (dfll_readl(td, DFLL_CTRL) & DFLL_CTRL_MODE_MASK) == mode - 1)
+		return 0;
 
 	reset_control_deassert(td->dfll_rst);
 	reset_control_deassert(td->dvco_rst);
@@ -1857,6 +1857,12 @@ int tegra_dfll_resume(struct device *dev)
 	dfll_set_open_loop_config(td);
 
 	dfll_init_out_if(td);
+
+	if (mode >= DFLL_OPEN_LOOP) {
+		dfll_set_mode(td, DFLL_OPEN_LOOP);
+		if (mode == DFLL_CLOSED_LOOP)
+			dfll_lock(td);
+	}
 
 	pm_runtime_put_sync(td->dev);
 

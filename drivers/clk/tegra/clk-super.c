@@ -30,6 +30,7 @@
 
 #define CCLK_SRC_PLLP_OUT0 4
 #define CCLK_SRC_PLLP_OUT4 5
+#define CCLK_SRC_DFLL 15
 
 static u8 clk_super_get_parent(struct clk_hw *hw)
 {
@@ -126,10 +127,14 @@ out:
 
 static void clk_super_mux_restore_context(struct clk_hw *hw)
 {
+	struct tegra_clk_super_mux *mux = to_clk_super_mux(hw);
 	int parent_id;
 
 	parent_id = clk_hw_get_parent_index(hw);
 	if (WARN_ON(parent_id < 0))
+		return;
+
+	if ((mux->flags & TEGRA210_CPU_CLK) && parent_id == CCLK_SRC_DFLL)
 		return;
 
 	clk_super_set_parent(hw, parent_id);

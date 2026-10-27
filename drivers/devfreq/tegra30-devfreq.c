@@ -980,9 +980,22 @@ static const struct of_device_id tegra_devfreq_of_match[] = {
 
 MODULE_DEVICE_TABLE(of, tegra_devfreq_of_match);
 
-#define TEGRA210_EMC_SUSPEND_RATE	204000000
+static int tegra_devfreq_set_bw_rate(struct device *dev, unsigned long rate)
+{
+	struct dev_pm_opp *opp;
+	int err;
 
-static int tegra_devfreq_suspend_late(struct device *dev)
+	opp = dev_pm_opp_find_freq_ceil(dev, &rate);
+	if (IS_ERR(opp))
+		return PTR_ERR(opp);
+
+	err = dev_pm_opp_set_opp(dev, opp);
+	dev_pm_opp_put(opp);
+
+	return err;
+}
+
+static int tegra_devfreq_suspend(struct device *dev)
 {
 	struct tegra_devfreq *tegra = dev_get_drvdata(dev);
 	int err;
@@ -992,14 +1005,14 @@ static int tegra_devfreq_suspend_late(struct device *dev)
 
 	tegra->suspend_saved_rate = clk_get_rate(tegra->emc_clock);
 
-	err = clk_set_rate(tegra->emc_clock, TEGRA210_EMC_SUSPEND_RATE);
+	err = tegra_devfreq_set_bw_rate(dev, tegra->soc->emc_suspend_rate);
 	if (err)
-		dev_err(dev, "failed to set EMC suspend rate: %d\n", err);
+		dev_err(dev, "failed to drop EMC bandwidth for suspend: %d\n", err);
 
 	return 0;
 }
 
-static int tegra_devfreq_resume_early(struct device *dev)
+static int tegra_devfreq_resume(struct device *dev)
 {
 	struct tegra_devfreq *tegra = dev_get_drvdata(dev);
 
@@ -1007,14 +1020,13 @@ static int tegra_devfreq_resume_early(struct device *dev)
 		return 0;
 
 	if (tegra->suspend_saved_rate)
-		clk_set_rate(tegra->emc_clock, tegra->suspend_saved_rate);
+		tegra_devfreq_set_bw_rate(dev, tegra->suspend_saved_rate);
 
 	return 0;
 }
 
 static const struct dev_pm_ops tegra_devfreq_pm_ops = {
-	LATE_SYSTEM_SLEEP_PM_OPS(tegra_devfreq_suspend_late,
-				 tegra_devfreq_resume_early)
+	SYSTEM_SLEEP_PM_OPS(tegra_devfreq_suspend, tegra_devfreq_resume)
 };
 
 static struct platform_driver tegra_devfreq_driver = {

@@ -202,11 +202,20 @@ void tegra_clk_periph_suspend(void)
 void tegra_clk_periph_resume(void)
 {
 	unsigned int i, idx;
+	u32 val;
 
 	idx = 0;
-	for (i = 0; i < periph_banks; i++, idx++)
-		writel_relaxed(periph_state_ctx[idx],
-			       clk_base + periph_regs[i].enb_reg);
+	for (i = 0; i < periph_banks; i++, idx++) {
+		val = periph_state_ctx[idx];
+
+		if (periph_regs[i].enb_reg == CLK_OUT_ENB_Y) {
+			val &= ~CLK_ENB_PLLP_OUT_CPU;
+			val |= readl_relaxed(clk_base + CLK_OUT_ENB_Y) &
+			       CLK_ENB_PLLP_OUT_CPU;
+		}
+
+		writel_relaxed(val, clk_base + periph_regs[i].enb_reg);
+	}
 	/*
 	 * All non-boot peripherals will be in reset state on resume.
 	 * Wait for 5us of reset propagation delay before de-asserting

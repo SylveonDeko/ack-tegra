@@ -149,6 +149,18 @@ static int __maybe_unused tegra124_cpufreq_resume(struct device *dev)
 	struct tegra124_cpufreq_priv *priv = dev_get_drvdata(dev);
 	int err;
 
+	if (priv->suspend_on_dfll) {
+		err = clk_set_parent(priv->cpu_clk, priv->pllp_clk);
+		if (!err)
+			err = clk_set_parent(priv->cpu_clk, priv->dfll_clk);
+		if (err < 0) {
+			dev_err(dev, "failed to reparent to DFLL clock: %d\n", err);
+			goto disable_cpufreq;
+		}
+
+		return 0;
+	}
+
 	/*
 	 * Warmboot code powers up the CPU with PLLP clock source.
 	 * Enable DFLL clock and switch CPU clock source back to DFLL.
