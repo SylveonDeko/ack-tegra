@@ -34,6 +34,7 @@
 #include <linux/usb/pd_vdo.h>
 #include <linux/regulator/consumer.h>
 #include <linux/uaccess.h>
+#include <linux/power_supply.h>
 #include <drm/drm_connector.h>
 
 
@@ -433,6 +434,8 @@ struct bm92t_info {
 
 	struct usb_role_switch *role_sw;
 	struct fwnode_handle *connector_fwnode;
+
+	struct power_supply *psy;
 };
 
 static const char * const states[] = {
@@ -932,7 +935,56 @@ static void bm92t_power_work(struct work_struct *work)
 
 	bm92t_set_current_limit(info, info->cable.charging_limit * 1000u);
 	info->pd_charging_enabled = true;
+	power_supply_changed(info->psy);
 }
+
+static const enum power_supply_property bm92t_psy_props[] = {
+	POWER_SUPPLY_PROP_ONLINE,
+	POWER_SUPPLY_PROP_USB_TYPE,
+	POWER_SUPPLY_PROP_VOLTAGE_NOW,
+	POWER_SUPPLY_PROP_VOLTAGE_MAX,
+	POWER_SUPPLY_PROP_CURRENT_MAX,
+};
+
+static int bm92t_psy_get_property(struct power_supply *psy,
+				  enum power_supply_property psp,
+				  union power_supply_propval *val)
+{
+	struct bm92t_info *info = power_supply_get_drvdata(psy);
+	bool online = info->pd_charging_enabled;
+
+	switch (psp) {
+	case POWER_SUPPLY_PROP_ONLINE:
+		val->intval = online;
+		break;
+	case POWER_SUPPLY_PROP_USB_TYPE:
+		val->intval = online ? POWER_SUPPLY_USB_TYPE_PD :
+				       POWER_SUPPLY_USB_TYPE_C;
+		break;
+	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
+	case POWER_SUPPLY_PROP_VOLTAGE_MAX:
+		val->intval = online ?
+			pdo_fixed_voltage(info->cable.pdo) * 1000 : 0;
+		break;
+	case POWER_SUPPLY_PROP_CURRENT_MAX:
+		val->intval = online ? info->cable.charging_limit * 1000 : 0;
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	return 0;
+}
+
+static const struct power_supply_desc bm92t_psy_desc = {
+	.name = "bm92t-usb-pd",
+	.type = POWER_SUPPLY_TYPE_USB,
+	.usb_types = BIT(POWER_SUPPLY_USB_TYPE_C) |
+		     BIT(POWER_SUPPLY_USB_TYPE_PD),
+	.properties = bm92t_psy_props,
+	.num_properties = ARRAY_SIZE(bm92t_psy_props),
+	.get_property = bm92t_psy_get_property,
+};
 
 static void bm92t_port_set_init_state(struct work_struct *work)
 {
@@ -1347,6 +1399,7 @@ src_fault:
 			if (info->pd_charging_enabled) {
 				bm92t_set_current_limit(info, 0);
 				info->pd_charging_enabled = false;
+				power_supply_changed(info->psy);
 			}
 
 			/* Reset USB modes and state */
@@ -2369,6 +2422,7 @@ static int bm92t_probe(struct i2c_client *client)
 	struct regulator *batt_chg_reg;
 	struct regulator *vbus_reg, *vbus_src_reg;
 	struct typec_capability typec_cap = { };
+	struct power_supply_config psy_cfg = { };
 	int err;
 	unsigned short reg_value;
 
@@ -2460,6 +2514,16 @@ static int bm92t_probe(struct i2c_client *client)
 	info->batt_chg_reg = batt_chg_reg;
 	info->vbus_src_reg = vbus_src_reg;
 	info->vbus_reg = vbus_reg;
+
+	psy_cfg.drv_data = info;
+	info->psy = devm_power_supply_register(&client->dev, &bm92t_psy_desc,
+					       &psy_cfg);
+	if (IS_ERR(info->psy)) {
+		err = PTR_ERR(info->psy);
+		dev_err(&client->dev, "failed to register power supply: %d\n",
+			err);
+		goto err_put_role;
+	}
 
 	/* Initialized state */
 	info->state = INIT_STATE;

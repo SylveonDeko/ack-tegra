@@ -69,6 +69,7 @@ config TYPEC_BM92TXX
 	depends on I2C
 	depends on USB_ROLE_SWITCH
 	depends on DRM
+	depends on POWER_SUPPLY
 	help
 	  Say Y or M here if your system has Rohm BM92TXX USB Type-C and
 	  Power Delivery controller.
