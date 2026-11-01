@@ -243,6 +243,8 @@
 			interrupts = <GIC_SPI 72 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&tegra_car TEGRA210_CLK_VIC03>;
 			clock-names = "vic";
+			assigned-clocks = <&tegra_car TEGRA210_CLK_VIC03>;
+			assigned-clock-parents = <&tegra_car TEGRA210_CLK_PLL_C2>;
 			resets = <&tegra_car 178>;
 			reset-names = "vic";
 
@@ -255,6 +257,8 @@
 			reg = <0x0 0x54380000 0x0 0x00040000>;
 			clocks = <&tegra_car TEGRA210_CLK_NVJPG>;
 			clock-names = "nvjpg";
+			assigned-clocks = <&tegra_car TEGRA210_CLK_NVJPG>;
+			assigned-clock-parents = <&tegra_car TEGRA210_CLK_PLL_C2>;
 			resets = <&tegra_car 195>;
 			reset-names = "nvjpg";
 
@@ -285,6 +289,8 @@
 			reg = <0x0 0x54480000 0x0 0x00040000>;
 			clocks = <&tegra_car TEGRA210_CLK_NVDEC>;
 			clock-names = "nvdec";
+			assigned-clocks = <&tegra_car TEGRA210_CLK_NVDEC>;
+			assigned-clock-parents = <&tegra_car TEGRA210_CLK_PLL_C3>;
 			resets = <&tegra_car 194>;
 			reset-names = "nvdec";
 
@@ -297,6 +303,8 @@
 			reg = <0x0 0x544c0000 0x0 0x00040000>;
 			clocks = <&tegra_car TEGRA210_CLK_NVENC>;
 			clock-names = "nvenc";
+			assigned-clocks = <&tegra_car TEGRA210_CLK_NVENC>;
+			assigned-clock-parents = <&tegra_car TEGRA210_CLK_PLL_C3>;
 			resets = <&tegra_car 219>;
 			reset-names = "nvenc";
 
@@ -495,6 +503,9 @@
 		reg = <0x0 0x60006000 0x0 0x1000>;
 		#clock-cells = <1>;
 		#reset-cells = <1>;
+		assigned-clocks = <&tegra_car TEGRA210_CLK_PLL_C2>,
+				  <&tegra_car TEGRA210_CLK_PLL_C3>;
+		assigned-clock-rates = <627200000>, <1075200000>;
 	};
 
 	flow-controller@60007000 {
