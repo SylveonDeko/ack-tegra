@@ -245,6 +245,7 @@
 			clock-names = "vic";
 			assigned-clocks = <&tegra_car TEGRA210_CLK_VIC03>;
 			assigned-clock-parents = <&tegra_car TEGRA210_CLK_PLL_C2>;
+			operating-points-v2 = <&vic_nvjpg_opp_table>;
 			resets = <&tegra_car 178>;
 			reset-names = "vic";
 
@@ -259,6 +260,7 @@
 			clock-names = "nvjpg";
 			assigned-clocks = <&tegra_car TEGRA210_CLK_NVJPG>;
 			assigned-clock-parents = <&tegra_car TEGRA210_CLK_PLL_C2>;
+			operating-points-v2 = <&vic_nvjpg_opp_table>;
 			resets = <&tegra_car 195>;
 			reset-names = "nvjpg";
 
@@ -291,6 +293,7 @@
 			clock-names = "nvdec";
 			assigned-clocks = <&tegra_car TEGRA210_CLK_NVDEC>;
 			assigned-clock-parents = <&tegra_car TEGRA210_CLK_PLL_C3>;
+			operating-points-v2 = <&nvdec_nvenc_opp_table>;
 			resets = <&tegra_car 194>;
 			reset-names = "nvdec";
 
@@ -305,6 +308,7 @@
 			clock-names = "nvenc";
 			assigned-clocks = <&tegra_car TEGRA210_CLK_NVENC>;
 			assigned-clock-parents = <&tegra_car TEGRA210_CLK_PLL_C3>;
+			operating-points-v2 = <&nvdec_nvenc_opp_table>;
 			resets = <&tegra_car 219>;
 			reset-names = "nvenc";
 
