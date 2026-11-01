@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0
 #include "tegra210.dtsi"
+#include "tegra210b01-peripherals-opp.dtsi"
 
 /delete-node/ &emc;
 /delete-node/ &{/sata@70020000};
 
 / {
 	compatible = "nvidia,tegra210b01", "nvidia,tegra210";
+
+	/delete-node/ opp-table-vic-nvjpg;
+	/delete-node/ opp-table-nvdec-nvenc;
 
 	pcie@1003000 {
 		compatible = "nvidia,tegra210b01-pcie";
@@ -33,8 +37,24 @@
 			compatible = "nvidia,tegra210b01-dsi";
 		};
 
+		vic@54340000 {
+			operating-points-v2 = <&vic_nvjpg_b01_opp_table>;
+		};
+
+		nvjpg@54380000 {
+			operating-points-v2 = <&vic_nvjpg_b01_opp_table>;
+		};
+
 		dsi@54400000 {
 			compatible = "nvidia,tegra210b01-dsi";
+		};
+
+		nvdec@54480000 {
+			operating-points-v2 = <&nvdec_nvenc_b01_opp_table>;
+		};
+
+		nvenc@544c0000 {
+			operating-points-v2 = <&nvdec_nvenc_b01_opp_table>;
 		};
 	};
 

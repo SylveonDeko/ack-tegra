@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: GPL-2.0
+
+/ {
+	vic_nvjpg_b01_opp_table: opp-table-vic-nvjpg-b01 {
+		compatible = "operating-points-v2";
+
+		opp-217600000-637 {
+			opp-microvolt = <637000>;
+			opp-hz = /bits/ 64 <217600000>;
+			opp-supported-hw = <0x0001 0x0007>;
+		};
+
+		opp-326400000-637 {
+			opp-microvolt = <637000>;
+			opp-hz = /bits/ 64 <326400000>;
+			opp-supported-hw = <0x0001 0x0006>;
+		};
+
+		opp-326400000-650 {
+			opp-microvolt = <650000>;
+			opp-hz = /bits/ 64 <326400000>;
+			opp-supported-hw = <0x0001 0x0001>;
+		};
+
+		opp-652800000-850 {
+			opp-microvolt = <850000>;
+			opp-hz = /bits/ 64 <652800000>;
+			opp-supported-hw = <0x0001 0x0004>;
+		};
+
+		opp-652800000-925 {
+			opp-microvolt = <925000>;
+			opp-hz = /bits/ 64 <652800000>;
+			opp-supported-hw = <0x0001 0x0002>;
+		};
+
+		opp-652800000-975 {
+			opp-microvolt = <975000>;
+			opp-hz = /bits/ 64 <652800000>;
+			opp-supported-hw = <0x0001 0x0001>;
+		};
+	};
+
+	nvdec_nvenc_b01_opp_table: opp-table-nvdec-nvenc-b01 {
+		compatible = "operating-points-v2";
+
+		opp-217600000-637 {
+			opp-microvolt = <637000>;
+			opp-hz = /bits/ 64 <217600000>;
+			opp-supported-hw = <0x0001 0x0007>;
+		};
+
+		opp-244800000-637 {
+			opp-microvolt = <637000>;
+			opp-hz = /bits/ 64 <244800000>;
+			opp-supported-hw = <0x0001 0x0007>;
+		};
+
+		opp-326400000-637 {
+			opp-microvolt = <637000>;
+			opp-hz = /bits/ 64 <326400000>;
+			opp-supported-hw = <0x0001 0x0007>;
+		};
+
+		opp-391680000-637 {
+			opp-microvolt = <637000>;
+			opp-hz = /bits/ 64 <391680000>;
+			opp-supported-hw = <0x0001 0x0006>;
+		};
+
+		opp-391680000-650 {
+			opp-microvolt = <650000>;
+			opp-hz = /bits/ 64 <391680000>;
+			opp-supported-hw = <0x0001 0x0001>;
+		};
+
+		opp-489600000-637 {
+			opp-microvolt = <637000>;
+			opp-hz = /bits/ 64 <489600000>;
+			opp-supported-hw = <0x0001 0x0004>;
+		};
+
+		opp-489600000-650 {
+			opp-microvolt = <650000>;
+			opp-hz = /bits/ 64 <489600000>;
+			opp-supported-hw = <0x0001 0x0002>;
+		};
+
+		opp-489600000-675 {
+			opp-microvolt = <675000>;
+			opp-hz = /bits/ 64 <489600000>;
+			opp-supported-hw = <0x0001 0x0001>;
+		};
+
+		opp-652800000-675 {
+			opp-microvolt = <675000>;
+			opp-hz = /bits/ 64 <652800000>;
+			opp-supported-hw = <0x0001 0x0004>;
+		};
+
+		opp-652800000-725 {
+			opp-microvolt = <725000>;
+			opp-hz = /bits/ 64 <652800000>;
+			opp-supported-hw = <0x0001 0x0002>;
+		};
+
+		opp-652800000-750 {
+			opp-microvolt = <750000>;
+			opp-hz = /bits/ 64 <652800000>;
+			opp-supported-hw = <0x0001 0x0001>;
+		};
+
+		opp-979200000-975 {
+			opp-microvolt = <975000>;
+			opp-hz = /bits/ 64 <979200000>;
+			opp-supported-hw = <0x0001 0x0004>;
+		};
+
+		opp-979200000-1000 {
+			opp-microvolt = <1000000>;
+			opp-hz = /bits/ 64 <979200000>;
+			opp-supported-hw = <0x0001 0x0002>;
+		};
+
+		opp-979200000-1050 {
+			opp-microvolt = <1050000>;
+			opp-hz = /bits/ 64 <979200000>;
+			opp-supported-hw = <0x0001 0x0001>;
+		};
+	};
+};
