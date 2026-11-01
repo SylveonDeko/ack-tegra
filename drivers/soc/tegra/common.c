@@ -95,7 +95,7 @@ static int tegra_core_dev_init_opp_state(struct device *dev)
 int devm_tegra_core_dev_init_opp_table(struct device *dev,
 				       struct tegra_core_opp_params *params)
 {
-	u32 hw_version;
+	u32 hw_version[2];
 	int err;
 	/*
 	 * The clk's connection id to set is NULL and this is a NULL terminated
@@ -115,14 +115,19 @@ int devm_tegra_core_dev_init_opp_table(struct device *dev,
 	};
 
 	if (of_machine_is_compatible("nvidia,tegra20")) {
-		hw_version = BIT(tegra_sku_info.soc_process_id);
-		config.supported_hw = &hw_version;
+		hw_version[0] = BIT(tegra_sku_info.soc_process_id);
+		config.supported_hw = hw_version;
 		config.supported_hw_count = 1;
 	} else if (of_machine_is_compatible("nvidia,tegra30") ||
 		   of_machine_is_compatible("nvidia,tegra114")) {
-		hw_version = BIT(tegra_sku_info.soc_speedo_id);
-		config.supported_hw = &hw_version;
+		hw_version[0] = BIT(tegra_sku_info.soc_speedo_id);
+		config.supported_hw = hw_version;
 		config.supported_hw_count = 1;
+	} else if (of_machine_is_compatible("nvidia,tegra210")) {
+		hw_version[0] = BIT(tegra_sku_info.soc_speedo_id);
+		hw_version[1] = BIT(tegra_sku_info.soc_process_id);
+		config.supported_hw = hw_version;
+		config.supported_hw_count = 2;
 	}
 
 	err = devm_pm_opp_set_config(dev, &config);
@@ -132,8 +137,8 @@ int devm_tegra_core_dev_init_opp_table(struct device *dev,
 	}
 
 	/*
-	 * Tegra124+ doesn't support OPP yet, return early for pre-Tegra124
-	 * case.
+	 * Tegra124, Tegra132 and Tegra186+ don't support OPP yet, return
+	 * early for them.
 	 */
 	if (!config.supported_hw)
 		return -ENODEV;
