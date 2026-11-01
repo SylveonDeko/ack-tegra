@@ -11,6 +11,8 @@
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
 
+#include <soc/tegra/common.h>
+
 #include "drm.h"
 #include "falcon.h"
 #include "vic.h"
@@ -78,19 +80,16 @@ static struct devfreq_dev_profile nvjpg_devfreq_profile = {
 	.get_cur_freq = nvjpg_devfreq_get_cur_freq,
 };
 
-static int nvjpg_devfreq_init(struct nvjpg *nvjpg)
+static int nvjpg_devfreq_add_opps(struct nvjpg *nvjpg)
 {
 	unsigned long max_rate = clk_round_rate(nvjpg->clk, ULONG_MAX);
-	unsigned long min_rate = clk_round_rate(nvjpg->clk, 0);
+	unsigned long min_rate = clk_round_rate(nvjpg->clk, 1);
 	unsigned long margin = clk_round_rate(nvjpg->clk, min_rate + 1) - min_rate;
 	unsigned long rate = min_rate;
 	unsigned int hw_rates = ((max_rate - min_rate) / margin) + 1;
-	struct devfreq *devfreq;
 
-	if (min_rate == max_rate) {
-		dev_info(nvjpg->dev, "Only one supported clock rate, disabling devfreq\n");
-		return 0;
-	}
+	if (min_rate == max_rate)
+		return -ENODEV;
 
 	// Only allow up to 20 rates
 	if (hw_rates > 20)
@@ -104,6 +103,38 @@ static int nvjpg_devfreq_init(struct nvjpg *nvjpg)
 	// The margin step may not fall on max rate exactly, so add max rate explicitly
 	dev_pm_opp_add(nvjpg->dev, max_rate, 0);
 
+	return 0;
+}
+
+static int nvjpg_devfreq_init(struct nvjpg *nvjpg)
+{
+	struct tegra_core_opp_params opp_params = {};
+	unsigned long rate = ULONG_MAX;
+	struct devfreq *devfreq;
+	struct dev_pm_opp *opp;
+	int err;
+
+	err = devm_tegra_core_dev_init_opp_table(nvjpg->dev, &opp_params);
+	if (err == -ENODEV) {
+		err = nvjpg_devfreq_add_opps(nvjpg);
+		if (err == -ENODEV) {
+			dev_info(nvjpg->dev, "Only one supported clock rate, disabling devfreq\n");
+			return 0;
+		}
+	} else if (!err) {
+		/* Never run above the highest rate in the OPP table */
+		opp = dev_pm_opp_find_freq_floor(nvjpg->dev, &rate);
+		if (IS_ERR(opp))
+			return PTR_ERR(opp);
+
+		dev_pm_opp_put(opp);
+		err = clk_set_rate(nvjpg->clk, rate);
+	}
+	if (err < 0)
+		return err;
+
+	nvjpg_devfreq_profile.initial_freq = clk_get_rate(nvjpg->clk);
+
 	devfreq = devm_devfreq_add_device(nvjpg->dev,
 					  &nvjpg_devfreq_profile,
 					  DEVFREQ_GOV_USERSPACE,
@@ -113,7 +144,8 @@ static int nvjpg_devfreq_init(struct nvjpg *nvjpg)
 
 	nvjpg->devfreq = devfreq;
 
-	return 0;
+	/* The engine is runtime suspended at probe */
+	return devfreq_suspend_device(devfreq);
 }
 
 static int nvjpg_init(struct host1x_client *client)

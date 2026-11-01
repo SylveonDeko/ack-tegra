@@ -15,6 +15,7 @@
 #include <linux/pm_runtime.h>
 #include <linux/reset.h>
 
+#include <soc/tegra/common.h>
 #include <soc/tegra/pmc.h>
 
 #include "drm.h"
@@ -84,19 +85,16 @@ static struct devfreq_dev_profile vic_devfreq_profile = {
 	.get_cur_freq = vic_devfreq_get_cur_freq,
 };
 
-static int vic_devfreq_init(struct vic *vic)
+static int vic_devfreq_add_opps(struct vic *vic)
 {
 	unsigned long max_rate = clk_round_rate(vic->clk, ULONG_MAX);
-	unsigned long min_rate = clk_round_rate(vic->clk, 0);
+	unsigned long min_rate = clk_round_rate(vic->clk, 1);
 	unsigned long margin = clk_round_rate(vic->clk, min_rate + 1) - min_rate;
 	unsigned long rate = min_rate;
 	unsigned int hw_rates = ((max_rate - min_rate) / margin) + 1;
-	struct devfreq *devfreq;
 
-	if (min_rate == max_rate) {
-		dev_info(vic->dev, "Only one supported clock rate, disabling devfreq\n");
-		return 0;
-	}
+	if (min_rate == max_rate)
+		return -ENODEV;
 
 	// Only allow up to 20 rates
 	if (hw_rates > 20)
@@ -110,6 +108,38 @@ static int vic_devfreq_init(struct vic *vic)
 	// The margin step may not fall on max rate exactly, so add max rate explicitly
 	dev_pm_opp_add(vic->dev, max_rate, 0);
 
+	return 0;
+}
+
+static int vic_devfreq_init(struct vic *vic)
+{
+	struct tegra_core_opp_params opp_params = {};
+	unsigned long rate = ULONG_MAX;
+	struct devfreq *devfreq;
+	struct dev_pm_opp *opp;
+	int err;
+
+	err = devm_tegra_core_dev_init_opp_table(vic->dev, &opp_params);
+	if (err == -ENODEV) {
+		err = vic_devfreq_add_opps(vic);
+		if (err == -ENODEV) {
+			dev_info(vic->dev, "Only one supported clock rate, disabling devfreq\n");
+			return 0;
+		}
+	} else if (!err) {
+		/* Never run above the highest rate in the OPP table */
+		opp = dev_pm_opp_find_freq_floor(vic->dev, &rate);
+		if (IS_ERR(opp))
+			return PTR_ERR(opp);
+
+		dev_pm_opp_put(opp);
+		err = clk_set_rate(vic->clk, rate);
+	}
+	if (err < 0)
+		return err;
+
+	vic_devfreq_profile.initial_freq = clk_get_rate(vic->clk);
+
 	devfreq = devm_devfreq_add_device(vic->dev,
 					  &vic_devfreq_profile,
 					  DEVFREQ_GOV_USERSPACE,
@@ -119,7 +149,8 @@ static int vic_devfreq_init(struct vic *vic)
 
 	vic->devfreq = devfreq;
 
-	return 0;
+	/* The engine is runtime suspended at probe */
+	return devfreq_suspend_device(devfreq);
 }
 
 static int vic_boot(struct vic *vic)

@@ -66,6 +66,8 @@ properties:
     default: 0x21
     $ref: /schemas/types.yaml#/definitions/uint32
 
+  operating-points-v2: true
+
 required:
   - compatible
   - reg

@@ -60,6 +60,8 @@ properties:
       - const: dma-mem
       - const: write
 
+  operating-points-v2: true
+
 required:
   - compatible
   - reg
