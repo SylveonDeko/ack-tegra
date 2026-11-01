@@ -40,6 +40,7 @@
 
 	clock@60006000 {
 		compatible = "nvidia,tegra210b01-car";
+		assigned-clock-rates = <652800000>, <979200000>;
 	};
 
 	actmon@6000c800 {
