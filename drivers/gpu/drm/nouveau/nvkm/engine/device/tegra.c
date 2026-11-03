@@ -97,6 +97,68 @@ nvkm_device_tegra_power_down(struct nvkm_device_tegra *tdev)
 	return 0;
 }
 
+#if IS_ENABLED(CONFIG_IOMMU_API)
+static int
+nvkm_device_tegra_iommu_mm_init(struct nvkm_device_tegra *tdev)
+{
+	struct device *dev = &tdev->pdev->dev;
+	const struct iommu_domain_geometry *geo = &tdev->iommu.domain->geometry;
+	const u64 page = BIT_ULL(tdev->iommu.pgshift);
+	struct iommu_resv_region *region, *tmp;
+	struct iommu_group *group;
+	LIST_HEAD(resv);
+	u64 start, end, cur;
+	int ret;
+
+	start = ALIGN(max_t(u64, geo->aperture_start, SZ_1M), page);
+	end = ALIGN_DOWN(min_t(u64, geo->aperture_end,
+			       BIT_ULL(tdev->func->iommu_bit) - 1) + 1, page);
+	if (start >= end)
+		return -EINVAL;
+
+	group = iommu_group_get(dev);
+	if (!group)
+		return -ENODEV;
+
+	ret = iommu_get_group_resv_regions(group, &resv);
+	iommu_group_put(group);
+	if (ret)
+		goto out;
+
+	cur = start;
+	list_for_each_entry(region, &resv, list) {
+		u64 rstart = ALIGN_DOWN(region->start, page);
+		u64 rend = ALIGN(region->start + region->length, page);
+
+		if (rend <= cur || rstart >= end)
+			continue;
+
+		if (rstart > cur) {
+			ret = nvkm_mm_init(&tdev->iommu.mm, 0,
+					   cur >> tdev->iommu.pgshift,
+					   (rstart - cur) >> tdev->iommu.pgshift, 1);
+			if (ret)
+				goto out;
+		}
+
+		cur = rend;
+	}
+
+	if (cur < end)
+		ret = nvkm_mm_init(&tdev->iommu.mm, 0, cur >> tdev->iommu.pgshift,
+				   (end - cur) >> tdev->iommu.pgshift, 1);
+	else if (!nvkm_mm_initialised(&tdev->iommu.mm))
+		ret = -ENOSPC;
+
+out:
+	list_for_each_entry_safe(region, tmp, &resv, list)
+		kfree(region);
+	if (ret && nvkm_mm_initialised(&tdev->iommu.mm))
+		nvkm_mm_fini(&tdev->iommu.mm);
+	return ret;
+}
+#endif
+
 static void
 nvkm_device_tegra_probe_iommu(struct nvkm_device_tegra *tdev)
 {
@@ -145,9 +207,7 @@ nvkm_device_tegra_probe_iommu(struct nvkm_device_tegra *tdev)
 		if (ret)
 			goto free_domain;
 
-		ret = nvkm_mm_init(&tdev->iommu.mm, 0, 0,
-				   (1ULL << tdev->func->iommu_bit) >>
-				   tdev->iommu.pgshift, 1);
+		ret = nvkm_device_tegra_iommu_mm_init(tdev);
 		if (ret)
 			goto detach_device;
 	}
