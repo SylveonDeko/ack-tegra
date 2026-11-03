@@ -94,6 +94,7 @@ void nouveau_bo_add_io_reserve_lru(struct ttm_buffer_object *bo);
 void nouveau_bo_del_io_reserve_lru(struct ttm_buffer_object *bo);
 
 bool nouveau_bo_host_flatten(struct nouveau_drm *);
+bool nouveau_bo_host_compression(struct nouveau_drm *);
 int nouveau_bo_new_pin(struct nouveau_cli *, u32 domain, u32 size, struct nouveau_bo **);
 int nouveau_bo_new_map(struct nouveau_cli *, u32 domain, u32 size, struct nouveau_bo **);
 int nouveau_bo_new_map_gpu(struct nouveau_cli *, u32 domain, u32 size,

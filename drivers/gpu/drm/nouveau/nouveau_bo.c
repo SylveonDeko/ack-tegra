@@ -229,6 +229,12 @@ nouveau_bo_host_flatten(struct nouveau_drm *drm)
 	       device->func->tegra(device)->iommu.pgshift == PAGE_SHIFT;
 }
 
+bool
+nouveau_bo_host_compression(struct nouveau_drm *drm)
+{
+	return nouveau_bo_host_comp(drm) && nouveau_bo_host_flatten(drm);
+}
+
 struct nouveau_bo *
 nouveau_bo_alloc(struct nouveau_cli *cli, u64 *size, int *align, u32 domain,
 		 u32 tile_mode, u32 tile_flags, bool internal)

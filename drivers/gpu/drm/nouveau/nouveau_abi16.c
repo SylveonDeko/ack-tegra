@@ -325,6 +325,9 @@ nouveau_abi16_ioctl_getparam(ABI16_IOCTL_ARGS)
 	case NOUVEAU_GETPARAM_HAS_VMA_TILEMODE:
 		getparam->value = 1;
 		break;
+	case NOUVEAU_GETPARAM_HAS_HOST_COMPRESSION:
+		getparam->value = nouveau_bo_host_compression(drm);
+		break;
 	default:
 		NV_PRINTK(dbg, cli, "unknown parameter %lld\n", getparam->param);
 		return -EINVAL;

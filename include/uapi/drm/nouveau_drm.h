@@ -75,6 +75,14 @@ extern "C" {
  */
 #define NOUVEAU_GETPARAM_HAS_VMA_TILEMODE 20
 
+/*
+ * NOUVEAU_GETPARAM_HAS_HOST_COMPRESSION
+ *
+ * Query whether GART buffers can be mapped with compressed kinds, including
+ * large pages for buffers sub-allocated behind an SMMU.
+ */
+#define NOUVEAU_GETPARAM_HAS_HOST_COMPRESSION 0x100000001ULL
+
 struct drm_nouveau_getparam {
 	__u64 param;
 	__u64 value;
