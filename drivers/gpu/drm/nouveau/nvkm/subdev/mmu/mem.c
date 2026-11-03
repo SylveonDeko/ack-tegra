@@ -23,9 +23,12 @@
 #include "mem.h"
 
 #include <core/memory.h>
+#include <core/tegra.h>
 
 #include <nvif/if000a.h>
 #include <nvif/unpack.h>
+
+#include <linux/iommu.h>
 
 struct nvkm_mem {
 	struct nvkm_memory memory;
@@ -38,6 +41,8 @@ struct nvkm_mem {
 		struct scatterlist *sgl;
 		dma_addr_t *dma;
 	};
+	struct nvkm_device_tegra *tdev;
+	struct nvkm_mm_node *iova;
 };
 
 static enum nvkm_memory_target
@@ -92,15 +97,90 @@ nvkm_mem_map_dma(struct nvkm_memory *memory, u64 offset, struct nvkm_vmm *vmm,
 	struct nvkm_vmm_map map = {
 		.memory = &mem->memory,
 		.offset = offset,
-		.dma = mem->dma,
 	};
+
+	if (mem->iova)
+		map.mem = mem->iova;
+	else
+		map.dma = mem->dma;
+
 	return nvkm_vmm_map(vmm, vma, argv, argc, &map);
+}
+
+static void
+nvkm_mem_iommu_unmap(struct nvkm_mem *mem)
+{
+	struct nvkm_device_tegra *tdev = mem->tdev;
+	const u32 bit = BIT(tdev->func->iommu_bit - tdev->iommu.pgshift);
+
+	mem->iova->offset &= ~bit;
+	iommu_unmap(tdev->iommu.domain,
+		    (u64)mem->iova->offset << tdev->iommu.pgshift,
+		    mem->pages << PAGE_SHIFT);
+
+	mutex_lock(&tdev->iommu.mutex);
+	nvkm_mm_free(&tdev->iommu.mm, &mem->iova);
+	mutex_unlock(&tdev->iommu.mutex);
+}
+
+static int
+nvkm_mem_iommu_map(struct nvkm_mem *mem)
+{
+	struct nvkm_device *device = mem->mmu->subdev.device;
+	struct nvkm_device_tegra *tdev;
+	const u32 align = SZ_128K >> PAGE_SHIFT;
+	struct nvkm_mm_node *r;
+	u64 iova, i, run;
+	int ret;
+
+	if (device->type != NVKM_DEVICE_TEGRA)
+		return -EOPNOTSUPP;
+
+	tdev = device->func->tegra(device);
+	if (!tdev->iommu.domain || tdev->iommu.pgshift != PAGE_SHIFT ||
+	    mem->pages > U32_MAX)
+		return -EOPNOTSUPP;
+
+	mutex_lock(&tdev->iommu.mutex);
+	ret = nvkm_mm_head(&tdev->iommu.mm, 0, 1, mem->pages, mem->pages,
+			   align, &r);
+	mutex_unlock(&tdev->iommu.mutex);
+	if (ret)
+		return ret;
+
+	iova = (u64)r->offset << PAGE_SHIFT;
+	for (i = 0; i < mem->pages; i += run) {
+		for (run = 1; i + run < mem->pages; run++) {
+			if (mem->dma[i + run] != mem->dma[i] + (run << PAGE_SHIFT))
+				break;
+		}
+
+		ret = iommu_map(tdev->iommu.domain, iova + (i << PAGE_SHIFT),
+				mem->dma[i], run << PAGE_SHIFT,
+				IOMMU_READ | IOMMU_WRITE, GFP_KERNEL);
+		if (ret) {
+			if (i)
+				iommu_unmap(tdev->iommu.domain, iova,
+					    i << PAGE_SHIFT);
+			mutex_lock(&tdev->iommu.mutex);
+			nvkm_mm_free(&tdev->iommu.mm, &r);
+			mutex_unlock(&tdev->iommu.mutex);
+			return ret;
+		}
+	}
+
+	r->offset |= BIT(tdev->func->iommu_bit - tdev->iommu.pgshift);
+	mem->tdev = tdev;
+	mem->iova = r;
+	return 0;
 }
 
 static void *
 nvkm_mem_dtor(struct nvkm_memory *memory)
 {
 	struct nvkm_mem *mem = nvkm_mem(memory);
+	if (mem->iova)
+		nvkm_mem_iommu_unmap(mem);
 	if (mem->mem) {
 		while (mem->pages--) {
 			dma_unmap_page(mem->mmu->subdev.device->dev,
@@ -203,7 +283,7 @@ nvkm_mem_new_host(struct nvkm_mmu *mmu, int type, u8 page, u64 size,
 			return -EINVAL;
 		mem->pages = size >> PAGE_SHIFT;
 		if (page > PAGE_SHIFT && !nvkm_mem_dma_contig(mem))
-			return -EINVAL;
+			return nvkm_mem_iommu_map(mem);
 		return 0;
 	} else
 	if ( (ret = nvif_unvers(ret, &argv, &argc, args->vn))) {

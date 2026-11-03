@@ -219,6 +219,16 @@ nouveau_bo_host_comp(struct nouveau_drm *drm)
 	       (mmu->type[drm->ttm.type_ncoh[1]].type & NVIF_MEM_COMP);
 }
 
+bool
+nouveau_bo_host_flatten(struct nouveau_drm *drm)
+{
+	struct nvkm_device *device = nvxx_device(drm);
+
+	return device->type == NVKM_DEVICE_TEGRA &&
+	       device->func->tegra(device)->iommu.domain &&
+	       device->func->tegra(device)->iommu.pgshift == PAGE_SHIFT;
+}
+
 struct nouveau_bo *
 nouveau_bo_alloc(struct nouveau_cli *cli, u64 *size, int *align, u32 domain,
 		 u32 tile_mode, u32 tile_flags, bool internal)
@@ -336,6 +346,7 @@ nouveau_bo_alloc(struct nouveau_cli *cli, u64 *size, int *align, u32 domain,
 			if ((domain & NOUVEAU_GEM_DOMAIN_GART) &&
 			    (!vmm->page[i].host ||
 			     (vmm->page[i].shift > PAGE_SHIFT &&
+			      !nouveau_bo_host_flatten(drm) &&
 			      !(nvbo->comp && vmm->page[i].comp && nouveau_bo_host_comp(drm)))))
 				continue;
 
@@ -1514,7 +1525,8 @@ nouveau_ttm_tt_populate(struct ttm_device *bdev,
 
 	drm = nouveau_bdev(bdev);
 
-	if (!drm->agp.bridge && nouveau_sgdma_page(ttm) > PAGE_SHIFT)
+	if (!drm->agp.bridge && nouveau_sgdma_page(ttm) > PAGE_SHIFT &&
+	    !nouveau_bo_host_flatten(drm))
 		return nouveau_ttm_tt_populate_contig(drm, ttm, nouveau_sgdma_page(ttm));
 
 	return ttm_pool_alloc(&drm->ttm.bdev.pool, ttm, ctx);
@@ -1534,7 +1546,8 @@ nouveau_ttm_tt_unpopulate(struct ttm_device *bdev,
 
 	drm = nouveau_bdev(bdev);
 
-	if (!drm->agp.bridge && nouveau_sgdma_page(ttm) > PAGE_SHIFT)
+	if (!drm->agp.bridge && nouveau_sgdma_page(ttm) > PAGE_SHIFT &&
+	    !nouveau_bo_host_flatten(drm))
 		return nouveau_ttm_tt_unpopulate_contig(drm, ttm, nouveau_sgdma_page(ttm),
 							ttm->num_pages);
 
