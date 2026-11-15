@@ -937,6 +937,7 @@ struct tegra210_emc {
 	struct tegra210_clk_emc_provider provider;
 
 	struct icc_provider icc_provider;
+	int hw_opp_token;
 
 	struct tegra_emc_rate_requests reqs;
 };
