@@ -63,7 +63,9 @@ struct tegra_pt;
 struct tegra_smmu_as {
 	struct iommu_domain domain;
 	struct tegra_smmu *smmu;
+	struct tegra_smmu *owner;
 	unsigned int use_count;
+	bool premapped;
 	spinlock_t lock;
 	u32 *count;
 	struct tegra_pt **pts;
@@ -292,8 +294,6 @@ static void tegra_smmu_free_asid(struct tegra_smmu *smmu, unsigned int id)
 	clear_bit(id, smmu->asids);
 }
 
-static int tegra_smmu_as_prepare(struct tegra_smmu *smmu,
-				 struct tegra_smmu_as *as);
 static void tegra_smmu_as_unprepare(struct tegra_smmu *smmu,
 				    struct tegra_smmu_as *as);
 
@@ -338,13 +338,7 @@ static struct iommu_domain *tegra_smmu_domain_alloc_paging(struct device *dev)
 	as->domain.geometry.aperture_end = 0xffffffff;
 	as->domain.geometry.force_aperture = true;
 
-	if (smmu && tegra_smmu_as_prepare(smmu, as) < 0) {
-		kfree(as->pts);
-		kfree(as->count);
-		iommu_free_pages(as->pd);
-		kfree(as);
-		return NULL;
-	}
+	as->owner = smmu;
 
 	return &as->domain;
 }
@@ -355,7 +349,7 @@ static void tegra_smmu_domain_free(struct iommu_domain *domain)
 
 	/* TODO: free page directory and page tables */
 
-	if (as->smmu)
+	if (as->premapped)
 		tegra_smmu_as_unprepare(as->smmu, as);
 
 	WARN_ON_ONCE(as->use_count);
@@ -811,6 +805,14 @@ static int tegra_smmu_map(struct iommu_domain *domain, unsigned long iova,
 	struct tegra_smmu_as *as = to_smmu_as(domain);
 	unsigned long flags;
 	int ret;
+
+	if (!as->smmu && as->owner) {
+		ret = tegra_smmu_as_prepare(as->owner, as);
+		if (ret < 0)
+			return ret;
+
+		as->premapped = true;
+	}
 
 	spin_lock_irqsave(&as->lock, flags);
 	ret = __tegra_smmu_map(domain, iova, paddr, size, prot, gfp, &flags);
