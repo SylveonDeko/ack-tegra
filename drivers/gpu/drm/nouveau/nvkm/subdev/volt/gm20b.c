@@ -113,13 +113,18 @@ static const struct cvb_coef gm20b_b01_na_cvb_coef[] = {
 	/* 1267200 */ { 1335531,   -12567,     -867,        0,     3681,      559 },
 };
 
+static const int gm20b_b01_thermal_trips[] = {
+	-25, 20, 30, 50, 70, 90,
+};
+
 int
 gm20b_b01_volt_new(struct nvkm_device *device, enum nvkm_subdev_type type, int inst,
 	       struct nvkm_volt **pvolt)
 {
 	struct nvkm_device_tegra *tdev = device->func->tegra(device);
 	struct gk20a_volt *volt;
-	u32 vmin;
+	u32 vmin, max_mv;
+	int ret;
 
 	if (tdev->gpu_speedo_id >= ARRAY_SIZE(speedo_to_vmin)) {
 		nvdev_error(device, "unsupported speedo %d\n",
@@ -136,9 +141,22 @@ gm20b_b01_volt_new(struct nvkm_device *device, enum nvkm_subdev_type type, int i
 
 	switch (tdev->gpu_speedo_id) {
 		case 1:
-			return gk20a_volt_ctor(device, type, inst, gm20b_b01_na_cvb_coef,
-						ARRAY_SIZE(gm20b_b01_na_cvb_coef), vmin, volt);
+			ret = gk20a_volt_ctor(device, type, inst, gm20b_b01_na_cvb_coef,
+					      ARRAY_SIZE(gm20b_b01_na_cvb_coef), vmin, volt);
+			break;
 		default:
 			return -EINVAL;
 	}
+
+	if (ret)
+		return ret;
+
+	if (!of_property_read_u32(tdev->pdev->dev.of_node,
+				  "nvidia,gpu-max-volt-mv", &max_mv))
+		gk20a_volt_limit(volt, gm20b_b01_na_cvb_coef,
+				 gm20b_b01_thermal_trips,
+				 ARRAY_SIZE(gm20b_b01_thermal_trips),
+				 max_mv * 1000);
+
+	return 0;
 }

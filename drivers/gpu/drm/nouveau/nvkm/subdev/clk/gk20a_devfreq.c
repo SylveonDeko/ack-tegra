@@ -194,7 +194,7 @@ static int gk20a_devfreq_target(struct device *dev, unsigned long *freq,
 	struct gk20a_devfreq *gdevfreq = dev_to_gk20a_devfreq(dev);
 	struct nvkm_clk *base = gdevfreq->clk;
 	struct nvkm_pstate *pstates = base->func->pstates;
-	int nr_pstates = base->func->nr_pstates;
+	int nr_pstates = base->state_nr;
 	int i, ret;
 
 	for (i = 0; i < nr_pstates - 1; i++)
@@ -296,7 +296,7 @@ int gk20a_devfreq_init(struct nvkm_clk *base, struct gk20a_devfreq **pgdevfreq)
 	struct nvkm_device *device = base->subdev.device;
 	struct nvkm_device_tegra *tdev = device->func->tegra(device);
 	struct nvkm_pstate *pstates = base->func->pstates;
-	int nr_pstates = base->func->nr_pstates;
+	int nr_pstates = base->state_nr;
 	struct gk20a_devfreq *gdevfreq = *pgdevfreq, **res;
 	int i, ret;
 

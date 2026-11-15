@@ -40,5 +40,7 @@ struct gk20a_volt {
 int gk20a_volt_ctor(struct nvkm_device *device, enum nvkm_subdev_type, int,
 		    const struct cvb_coef *coefs, int nb_coefs,
 		    int vmin, struct gk20a_volt *volt);
+void gk20a_volt_limit(struct gk20a_volt *volt, const struct cvb_coef *coefs,
+		      const int *temps, int nr_temps, int max_uv);
 
 #endif

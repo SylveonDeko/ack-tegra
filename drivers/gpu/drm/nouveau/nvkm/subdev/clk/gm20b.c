@@ -1070,28 +1070,25 @@ calibrated:
 	return 0;
 }
 
-static const struct nvkm_clk_func *
-gm20b_clk_limit_pstates(struct nvkm_device_tegra *tdev,
-			const struct nvkm_clk_func *func,
-			struct nvkm_clk_func *limited)
+static void
+gm20b_clk_limit_pstates(struct nvkm_device_tegra *tdev, struct nvkm_clk *clk)
 {
-	u32 max_khz;
-	int nr;
+	struct nvkm_volt *volt = clk->subdev.device->volt;
+	struct nvkm_pstate *pstate, *temp;
+	u32 max_khz = U32_MAX;
 
-	if (of_property_read_u32(tdev->pdev->dev.of_node,
-				 "nvidia,gpu-max-freq-khz", &max_khz))
-		return func;
+	of_property_read_u32(tdev->pdev->dev.of_node,
+			     "nvidia,gpu-max-freq-khz", &max_khz);
 
-	for (nr = 0; nr < func->nr_pstates; nr++)
-		if (func->pstates[nr].base.domain[nv_clk_src_gpc] > max_khz)
+	list_for_each_entry_safe_reverse(pstate, temp, &clk->states, head) {
+		if (clk->state_nr == 1 ||
+		    (pstate->base.domain[nv_clk_src_gpc] <= max_khz &&
+		     pstate->base.voltage < volt->vid_nr))
 			break;
 
-	if (nr == 0 || nr == func->nr_pstates)
-		return func;
-
-	*limited = *func;
-	limited->nr_pstates = nr;
-	return limited;
+		list_del(&pstate->head);
+		clk->state_nr--;
+	}
 }
 
 /* Forward declaration to detect speedo >=1 in gm20b_clk_init() */
@@ -1350,7 +1347,6 @@ gm20b_clk_new(struct nvkm_device *device, enum nvkm_subdev_type type, int inst,
 	struct gm20b_clk *clk;
 	struct nvkm_subdev *subdev;
 	struct gk20a_clk_pllg_params *clk_params;
-	struct nvkm_clk_func *func;
 	int ret;
 
 	/* Speedo 0 GPUs cannot use noise-aware PLL */
@@ -1358,7 +1354,7 @@ gm20b_clk_new(struct nvkm_device *device, enum nvkm_subdev_type type, int inst,
 		return gm20b_clk_new_speedo0(device, type, inst, pclk);
 
 	/* Speedo >= 1, use NAPLL */
-	clk = kzalloc(sizeof(*clk) + sizeof(*clk_params) + sizeof(*func), GFP_KERNEL);
+	clk = kzalloc(sizeof(*clk) + sizeof(*clk_params), GFP_KERNEL);
 	if (!clk)
 		return -ENOMEM;
 	*pclk = &clk->base.base;
@@ -1367,12 +1363,11 @@ gm20b_clk_new(struct nvkm_device *device, enum nvkm_subdev_type type, int inst,
 	/* duplicate the clock parameters since we will patch them below */
 	clk_params = (void *) (clk + 1);
 	*clk_params = gm20b_pllg_params;
-	func = (void *) (clk_params + 1);
-	ret = gk20a_clk_ctor(device, type, inst,
-			     gm20b_clk_limit_pstates(tdev, &gm20b_clk, func),
-			     clk_params, &clk->base);
+	ret = gk20a_clk_ctor(device, type, inst, &gm20b_clk, clk_params, &clk->base);
 	if (ret)
 		return ret;
+
+	gm20b_clk_limit_pstates(tdev, &clk->base.base);
 
 	/*
 	 * NAPLL can only work with max_u, clamp the m range so
@@ -1414,7 +1409,6 @@ gm20b_b01_clk_new(struct nvkm_device *device, enum nvkm_subdev_type type, int in
 	struct gm20b_clk *clk;
 	struct nvkm_subdev *subdev;
 	struct gk20a_clk_pllg_params *clk_params;
-	struct nvkm_clk_func *func;
 	int ret;
 
 	/* Speedo 0 GPUs cannot use noise-aware PLL */
@@ -1422,7 +1416,7 @@ gm20b_b01_clk_new(struct nvkm_device *device, enum nvkm_subdev_type type, int in
 		return -EINVAL;
 
 	/* Speedo >= 1, use NAPLL */
-	clk = kzalloc(sizeof(*clk) + sizeof(*clk_params) + sizeof(*func), GFP_KERNEL);
+	clk = kzalloc(sizeof(*clk) + sizeof(*clk_params), GFP_KERNEL);
 	if (!clk)
 		return -ENOMEM;
 	*pclk = &clk->base.base;
@@ -1431,12 +1425,11 @@ gm20b_b01_clk_new(struct nvkm_device *device, enum nvkm_subdev_type type, int in
 	/* duplicate the clock parameters since we will patch them below */
 	clk_params = (void *) (clk + 1);
 	*clk_params = gm20b_pllg_params;
-	func = (void *) (clk_params + 1);
-	ret = gk20a_clk_ctor(device, type, inst,
-			     gm20b_clk_limit_pstates(tdev, &gm20b_b01_clk, func),
-			     clk_params, &clk->base);
+	ret = gk20a_clk_ctor(device, type, inst, &gm20b_b01_clk, clk_params, &clk->base);
 	if (ret)
 		return ret;
+
+	gm20b_clk_limit_pstates(tdev, &clk->base.base);
 
 	/*
 	 * NAPLL can only work with max_u, clamp the m range so

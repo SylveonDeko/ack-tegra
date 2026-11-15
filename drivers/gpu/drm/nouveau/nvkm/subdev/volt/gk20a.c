@@ -173,6 +173,29 @@ gk20a_volt_ctor(struct nvkm_device *device, enum nvkm_subdev_type type, int inst
 	return 0;
 }
 
+void
+gk20a_volt_limit(struct gk20a_volt *volt, const struct cvb_coef *coefs,
+		 const int *temps, int nr_temps, int max_uv)
+{
+	struct nvkm_subdev *subdev = &volt->base.subdev;
+	struct nvkm_device_tegra *tdev = subdev->device->func->tegra(subdev->device);
+	int step = regulator_get_linear_step(volt->vdd) ?: 1000;
+	int i, t, uv;
+
+	for (i = 0; i < volt->base.vid_nr; i++) {
+		uv = 0;
+		for (t = 0; t < nr_temps; t++)
+			uv = max(uv, roundup(gk20a_volt_get_cvb_t_voltage(tdev->gpu_speedo,
+					     temps[t], 100, 10, &coefs[i]), step));
+
+		if (uv > max_uv) {
+			nvkm_debug(subdev, "%duV limit leaves %d voltages\n", max_uv, i);
+			volt->base.vid_nr = i;
+			return;
+		}
+	}
+}
+
 int
 gk20a_volt_new(struct nvkm_device *device, enum nvkm_subdev_type type, int inst, struct nvkm_volt **pvolt)
 {
