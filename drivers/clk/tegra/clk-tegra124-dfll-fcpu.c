@@ -26,6 +26,8 @@ struct dfll_fcpu_data {
 	unsigned int cpu_max_freq_table_size;
 	const struct cvb_table *cpu_cvb_tables;
 	unsigned int cpu_cvb_tables_size;
+	const struct cvb_table *cpu_cvb_ext_tables;
+	unsigned int cpu_cvb_ext_tables_size;
 };
 
 /* Maximum CPU frequency, indexed by CPU speedo id */
@@ -594,10 +596,7 @@ static const unsigned long tegra210b01_cpu_max_freq_table[] = {
 	[3] = 2014500000UL,
 };
 
-#define CPUB01_CVB_TABLE_SLT_B1 \
-	.speedo_scale = 100,	\
-	.voltage_scale = 1000,	\
-	.entries = {		\
+#define CPUB01_CVB_SLT_ENTRIES \
 		{  204000000UL, {  732856, -17335, 113 } }, \
 		{  306000000UL, {  760024, -18195, 113 } }, \
 		{  408000000UL, {  789258, -19055, 113 } }, \
@@ -617,47 +616,9 @@ static const unsigned long tegra210b01_cpu_max_freq_table[] = {
 		{ 1887000000UL, { 1445416, -31515, 113 } }, \
 		{ 1963500000UL, { 1490873, -32155, 113 } }, \
 		{ 2065500000UL, { 1553683, -33015, 113 } }, \
-		{ 2091000000UL, { 1580725, -33235, 113 } }, \
-		{ 2193000000UL, { 1235000,      0,   0 } }, \
-		{ 2295000000UL, { 1235000,      0,   0 } }, \
-		{ 2397000000UL, { 1235000,      0,   0 } }, \
-		{          0UL, {       0,      0,   0 } }, \
-	}
+		{ 2091000000UL, { 1580725, -33235, 113 } },
 
-#define CPUB01_CVB_TABLE_SLT_B0 \
-	.speedo_scale = 100,	\
-	.voltage_scale = 1000,	\
-	.entries = {		\
-		{  204000000UL, {  732856, -17335, 113 } }, \
-		{  306000000UL, {  760024, -18195, 113 } }, \
-		{  408000000UL, {  789258, -19055, 113 } }, \
-		{  510000000UL, {  820558, -19915, 113 } }, \
-		{  612000000UL, {  853926, -20775, 113 } }, \
-		{  714000000UL, {  889361, -21625, 113 } }, \
-		{  816000000UL, {  926862, -22485, 113 } }, \
-		{  918000000UL, {  966431, -23345, 113 } }, \
-		{ 1020000000UL, { 1008066, -24205, 113 } }, \
-		{ 1122000000UL, { 1051768, -25065, 113 } }, \
-		{ 1224000000UL, { 1097537, -25925, 113 } }, \
-		{ 1326000000UL, { 1145373, -26785, 113 } }, \
-		{ 1428000000UL, { 1195276, -27645, 113 } }, \
-		{ 1581000000UL, { 1274006, -28935, 113 } }, \
-		{ 1683000000UL, { 1329076, -29795, 113 } }, \
-		{ 1785000000UL, { 1386213, -30655, 113 } }, \
-		{ 1887000000UL, { 1445416, -31515, 113 } }, \
-		{ 1963500000UL, { 1490873, -32155, 113 } }, \
-		{ 2065500000UL, { 1553683, -33015, 113 } }, \
-		{ 2091000000UL, { 1580725, -33235, 113 } }, \
-		{ 2193000000UL, { 1235000,      0,   0 } }, \
-		{ 2295000000UL, { 1235000,      0,   0 } }, \
-		{ 2397000000UL, { 1235000,      0,   0 } }, \
-		{          0UL, {       0,      0,   0 } }, \
-	}
-
-#define CPUB01_CVB_TABLE	\
-	.speedo_scale = 100,	\
-	.voltage_scale = 1000,	\
-	.entries = {		\
+#define CPUB01_CVB_ENTRIES \
 		{  204000000UL, {  721589, -12695, 27 } }, \
 		{  306000000UL, {  747134, -14195, 27 } }, \
 		{  408000000UL, {  776324, -15705, 27 } }, \
@@ -676,70 +637,131 @@ static const unsigned long tegra210b01_cpu_max_freq_table[] = {
 		{ 1785000000UL, { 1527196, -36015, 27 } }, \
 		{ 1887000000UL, { 1609246, -37515, 27 } }, \
 		{ 1963500000UL, { 1675751, -38635, 27 } }, \
-		{ 2014500000UL, { 1716501, -39395, 27 } }, \
-		{ 2091000000UL, { 1235000,      0,  0 } }, \
-		{ 2193000000UL, { 1235000,      0,  0 } }, \
-		{ 2295000000UL, { 1235000,      0,  0 } }, \
-		{ 2397000000UL, { 1235000,      0,  0 } }, \
+		{ 2014500000UL, { 1716501, -39395, 27 } },
+
+#define CPUB01_CVB_EXT_ENTRIES \
+		{ 2193000000UL, { 1235000,      0,   0 } }, \
+		{ 2295000000UL, { 1235000,      0,   0 } }, \
+		{ 2397000000UL, { 1235000,      0,   0 } },
+
+#define CPUB01_CVB_TABLE_SLT_B1 \
+	.speedo_scale = 100,	\
+	.voltage_scale = 1000,	\
+	.entries = {		\
+		CPUB01_CVB_SLT_ENTRIES \
+		{          0UL, {       0,      0,   0 } }, \
+	}
+
+#define CPUB01_CVB_TABLE_SLT_B0 \
+	.speedo_scale = 100,	\
+	.voltage_scale = 1000,	\
+	.entries = {		\
+		CPUB01_CVB_SLT_ENTRIES \
+		{          0UL, {       0,      0,   0 } }, \
+	}
+
+#define CPUB01_CVB_TABLE	\
+	.speedo_scale = 100,	\
+	.voltage_scale = 1000,	\
+	.entries = {		\
+		CPUB01_CVB_ENTRIES \
 		{          0UL, {       0,      0,  0 } }, \
 	}
 
+#define CPUB01_CVB_TABLE_SLT_B1_EXT \
+	.speedo_scale = 100,	\
+	.voltage_scale = 1000,	\
+	.entries = {		\
+		CPUB01_CVB_SLT_ENTRIES \
+		CPUB01_CVB_EXT_ENTRIES \
+		{          0UL, {       0,      0,   0 } }, \
+	}
+
+#define CPUB01_CVB_TABLE_SLT_B0_EXT \
+	.speedo_scale = 100,	\
+	.voltage_scale = 1000,	\
+	.entries = {		\
+		CPUB01_CVB_SLT_ENTRIES \
+		CPUB01_CVB_EXT_ENTRIES \
+		{          0UL, {       0,      0,   0 } }, \
+	}
+
+#define CPUB01_CVB_TABLE_EXT	\
+	.speedo_scale = 100,	\
+	.voltage_scale = 1000,	\
+	.entries = {		\
+		CPUB01_CVB_ENTRIES \
+		{ 2091000000UL, { 1235000,      0,   0 } }, \
+		CPUB01_CVB_EXT_ENTRIES \
+		{          0UL, {       0,      0,   0 } }, \
+	}
+
+#define CPUB01_CVB_TABLES(_max_mv, _table, _slt_b1, _slt_b0) \
+	{ \
+		.speedo_id = 3, \
+		.process_id = -1, \
+		.max_millivolts = _max_mv, \
+		_table, \
+		.vmin_coefficients = { 620000, 0, 0 }, \
+		.cpu_dfll_data = { \
+			.tune0_low = 0x0000ffcf, \
+			.tune1_low = 0x012207ff, \
+			.tune1_high = 0x03FFF7FF, \
+			.tune_high_min_millivolts = 850, \
+			.tune_high_margin_millivolts = 38, \
+		} \
+	}, \
+	{ \
+		.speedo_id = 2, \
+		.process_id = 1, \
+		.max_millivolts = _max_mv, \
+		_slt_b1, \
+		.vmin_coefficients = { 600000, 0, 0 }, \
+		.cpu_dfll_data = { \
+			.tune0_low = 0x0000ffa0, \
+			.tune0_high = 0x0000ffff, \
+			.tune1_low = 0x021107ff, \
+			.tune_high_min_millivolts = 850, \
+			.tune_high_margin_millivolts = 38, \
+		} \
+	}, \
+	{ \
+		.speedo_id = 2, \
+		.process_id = 0, \
+		.max_millivolts = _max_mv, \
+		_slt_b0, \
+		.vmin_coefficients = { 600000, 0, 0 }, \
+		.cpu_dfll_data = { \
+			.tune0_low = 0x0000ff90, \
+			.tune0_high = 0x0000ffff, \
+			.tune1_low = 0x021107ff, \
+			.tune_high_min_millivolts = 850, \
+			.tune_high_margin_millivolts = 38, \
+		} \
+	}, \
+	{ \
+		.speedo_id = -1, \
+		.process_id = -1, \
+		.max_millivolts = _max_mv, \
+		_table, \
+		.vmin_coefficients = { 620000, 0, 0 }, \
+		.cpu_dfll_data = { \
+			.tune0_low = 0x0000ffcf, \
+			.tune1_low = 0x012207ff, \
+			.tune_high_min_millivolts = 850, \
+			.tune_high_margin_millivolts = 38, \
+		} \
+	}
+
 static struct cvb_table tegra210b01_cpu_cvb_tables[] = {
-	{
-		.speedo_id = 3,
-		.process_id = -1,
-		.max_millivolts = 1235,
-		CPUB01_CVB_TABLE,
-		.vmin_coefficients = { 620000, 0, 0 },
-		.cpu_dfll_data = {
-			.tune0_low = 0x0000ffcf,
-			.tune1_low = 0x012207ff,
-			.tune1_high = 0x03FFF7FF,
-			.tune_high_min_millivolts = 850,
-			.tune_high_margin_millivolts = 38,
-		}
-	},
-	{
-		.speedo_id = 2,
-		.process_id = 1,
-		.max_millivolts = 1235,
-		CPUB01_CVB_TABLE_SLT_B1,
-		.vmin_coefficients = { 600000, 0, 0 },
-		.cpu_dfll_data = {
-			.tune0_low = 0x0000ffa0,
-			.tune0_high = 0x0000ffff,
-			.tune1_low = 0x021107ff,
-			.tune_high_min_millivolts = 850,
-			.tune_high_margin_millivolts = 38,
-		}
-	},
-	{
-		.speedo_id = 2,
-		.process_id = 0,
-		.max_millivolts = 1235,
-		CPUB01_CVB_TABLE_SLT_B0,
-		.vmin_coefficients = { 600000, 0, 0 },
-		.cpu_dfll_data = {
-			.tune0_low = 0x0000ff90,
-			.tune0_high = 0x0000ffff,
-			.tune1_low = 0x021107ff,
-			.tune_high_min_millivolts = 850,
-			.tune_high_margin_millivolts = 38,
-		}
-	},
-	{
-		.speedo_id = -1,
-		.process_id = -1,
-		.max_millivolts = 1235,
-		CPUB01_CVB_TABLE,
-		.vmin_coefficients = { 620000, 0, 0 },
-		.cpu_dfll_data = {
-			.tune0_low = 0x0000ffcf,
-			.tune1_low = 0x012207ff,
-			.tune_high_min_millivolts = 850,
-			.tune_high_margin_millivolts = 38,
-		}
-	},
+	CPUB01_CVB_TABLES(1120, CPUB01_CVB_TABLE, CPUB01_CVB_TABLE_SLT_B1,
+			  CPUB01_CVB_TABLE_SLT_B0),
+};
+
+static struct cvb_table tegra210b01_cpu_cvb_ext_tables[] = {
+	CPUB01_CVB_TABLES(1235, CPUB01_CVB_TABLE_EXT,
+			  CPUB01_CVB_TABLE_SLT_B1_EXT,
+			  CPUB01_CVB_TABLE_SLT_B0_EXT),
 };
 
 static const struct dfll_fcpu_data tegra114_dfll_fcpu_data = {
@@ -768,6 +790,8 @@ static const struct dfll_fcpu_data tegra210b01_dfll_fcpu_data = {
 	.cpu_max_freq_table_size = ARRAY_SIZE(tegra210b01_cpu_max_freq_table),
 	.cpu_cvb_tables = tegra210b01_cpu_cvb_tables,
 	.cpu_cvb_tables_size = ARRAY_SIZE(tegra210b01_cpu_cvb_tables),
+	.cpu_cvb_ext_tables = tegra210b01_cpu_cvb_ext_tables,
+	.cpu_cvb_ext_tables_size = ARRAY_SIZE(tegra210b01_cpu_cvb_ext_tables),
 };
 
 static const struct of_device_id tegra124_dfll_fcpu_of_match[] = {
@@ -825,6 +849,8 @@ static int tegra124_dfll_fcpu_probe(struct platform_device *pdev)
 	int process_id, speedo_id, speedo_value, err;
 	struct tegra_dfll_soc_data *soc;
 	const struct dfll_fcpu_data *fcpu_data;
+	const struct cvb_table *cvb_tables;
+	unsigned int cvb_tables_size;
 	struct rail_alignment align;
 	u32 max_freq_khz;
 
@@ -861,13 +887,21 @@ static int tegra124_dfll_fcpu_probe(struct platform_device *pdev)
 	}
 
 	soc->max_freq = fcpu_data->cpu_max_freq_table[speedo_id];
+	cvb_tables = fcpu_data->cpu_cvb_tables;
+	cvb_tables_size = fcpu_data->cpu_cvb_tables_size;
 
 	if (!of_property_read_u32(pdev->dev.of_node, "nvidia,dfll-max-freq-khz",
-				  &max_freq_khz))
+				  &max_freq_khz)) {
 		soc->max_freq = max_freq_khz * 1000UL;
 
-	soc->cvb = tegra_cvb_add_opp_table(soc->dev, fcpu_data->cpu_cvb_tables,
-					   fcpu_data->cpu_cvb_tables_size,
+		if (fcpu_data->cpu_cvb_ext_tables) {
+			cvb_tables = fcpu_data->cpu_cvb_ext_tables;
+			cvb_tables_size = fcpu_data->cpu_cvb_ext_tables_size;
+		}
+	}
+
+	soc->cvb = tegra_cvb_add_opp_table(soc->dev, cvb_tables,
+					   cvb_tables_size,
 					   &align, process_id, speedo_id,
 					   speedo_value, soc->max_freq,
 					   &soc->min_millivolts);
