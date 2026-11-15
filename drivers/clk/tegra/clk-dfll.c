@@ -335,6 +335,7 @@ struct tegra_dfll {
 	u32				ci;
 	u32				cg;
 	bool				cg_scale;
+	bool				suspend_on_dfll;
 
 	/* I2C interface parameters */
 	u32				i2c_fs_rate;
@@ -1826,6 +1827,19 @@ di_err1:
  */
 int tegra_dfll_suspend(struct device *dev)
 {
+	struct tegra_dfll *td = dev_get_drvdata(dev);
+
+	if (td->suspend_on_dfll)
+		return 0;
+
+	if (dfll_is_running(td)) {
+		dev_err(td->dev, "DFLL still enabled while suspending\n");
+		return -EBUSY;
+	}
+
+	reset_control_assert(td->dvco_rst);
+	reset_control_assert(td->dfll_rst);
+
 	return 0;
 }
 EXPORT_SYMBOL(tegra_dfll_suspend);
@@ -1833,6 +1847,11 @@ EXPORT_SYMBOL(tegra_dfll_suspend);
 /**
  * tegra_dfll_resume - reinitialize DFLL on resume
  * @dev: DFLL instance
+ *
+ * DFLL is disabled and reset during suspend and resume.
+ * So, reinitialize the DFLL IP block back for use.
+ * DFLL clock is enabled later in closed loop mode by CPUFreq
+ * driver before switching its clock source to DFLL output.
  */
 int tegra_dfll_resume(struct device *dev)
 {
@@ -2213,6 +2232,8 @@ static int dfll_fetch_common_params(struct tegra_dfll *td)
 	ok &= read_dt_param(td, "nvidia,cg", &td->cg);
 	td->cg_scale = of_property_read_bool(td->dev->of_node,
 					     "nvidia,cg-scale");
+	td->suspend_on_dfll = of_property_read_bool(td->dev->of_node,
+						    "nvidia,suspend-on-dfll");
 
 	if (of_property_read_string(td->dev->of_node, "clock-output-names",
 				    &td->output_clock_name)) {

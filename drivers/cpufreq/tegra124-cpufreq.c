@@ -26,6 +26,7 @@ struct tegra124_cpufreq_priv {
 	struct clk *pllx_clk;
 	struct clk *dfll_clk;
 	struct platform_device *cpufreq_dt_pdev;
+	bool suspend_on_dfll;
 };
 
 static int tegra124_cpu_switch_to_dfll(struct tegra124_cpufreq_priv *priv)
@@ -50,6 +51,26 @@ static int tegra124_cpu_switch_to_dfll(struct tegra124_cpufreq_priv *priv)
 
 out:
 	clk_set_parent(priv->cpu_clk, orig_parent);
+
+	return ret;
+}
+
+static bool tegra124_cpufreq_suspend_on_dfll(struct device_node *np)
+{
+	struct of_phandle_args args;
+	bool ret;
+	int index;
+
+	index = of_property_match_string(np, "clock-names", "dfll");
+	if (index < 0)
+		return false;
+
+	if (of_parse_phandle_with_args(np, "clocks", "#clock-cells", index,
+				       &args))
+		return false;
+
+	ret = of_property_read_bool(args.np, "nvidia,suspend-on-dfll");
+	of_node_put(args.np);
 
 	return ret;
 }
@@ -94,6 +115,8 @@ static int tegra124_cpufreq_probe(struct platform_device *pdev)
 		goto out_put_pllx_clk;
 	}
 
+	priv->suspend_on_dfll = tegra124_cpufreq_suspend_on_dfll(np);
+
 	ret = tegra124_cpu_switch_to_dfll(priv);
 	if (ret)
 		goto out_put_pllp_clk;
@@ -125,7 +148,7 @@ static int __maybe_unused tegra124_cpufreq_suspend(struct device *dev)
 	struct tegra124_cpufreq_priv *priv = dev_get_drvdata(dev);
 	int err;
 
-	if (of_machine_is_compatible("nvidia,tegra210"))
+	if (priv->suspend_on_dfll)
 		return 0;
 
 	/*
