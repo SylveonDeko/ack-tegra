@@ -1499,7 +1499,8 @@ static ssize_t tegra_dsi_host_transfer(struct mipi_dsi_host *host,
 	if (packet.size > dsi->video_fifo_depth * 4)
 		return -ENOSPC;
 
-	if (tegra_dsi_readl(dsi, DSI_CONTROL) & DSI_CONTROL_VIDEO_ENABLE) {
+	if ((dsi->flags & MIPI_DSI_MODE_VIDEO) &&
+	    (tegra_dsi_readl(dsi, DSI_CONTROL) & DSI_CONTROL_VIDEO_ENABLE)) {
 		if (msg->rx_buf && msg->rx_len > 0)
 			return -EBUSY;
 
