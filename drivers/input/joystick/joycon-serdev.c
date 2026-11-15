@@ -1294,8 +1294,6 @@ static void joycon_parse_report(struct joycon_ctlr *ctlr,
 	wake_up(&ctlr->wait);
 }
 
-/* Sio IMU exposed through IIO, fed by its serial IMU reports. */
-
 #ifdef CONFIG_IIO
 
 enum sio_iio_accel_scan {
