@@ -9,12 +9,14 @@
 #include <linux/slab.h>
 #include <linux/delay.h>
 #include <linux/mutex.h>
+#include <linux/of.h>
 #include <linux/interrupt.h>
 #include <linux/irq.h>
 #include <linux/regulator/consumer.h>
 #include <linux/pm_runtime.h>
 #include <linux/property.h>
 #include <linux/regmap.h>
+#include <linux/string.h>
 
 #include <linux/iio/iio.h>
 
@@ -495,6 +497,22 @@ static int inv_icm42600_set_conf(struct inv_icm42600_state *st,
 	return 0;
 }
 
+static bool inv_icm42600_primary_compatible(const struct device *dev)
+{
+	const struct of_device_id *id;
+	const char *compat;
+
+	if (!dev->driver || !dev->driver->of_match_table ||
+	    of_property_read_string(dev->of_node, "compatible", &compat))
+		return true;
+
+	for (id = dev->driver->of_match_table; id->compatible[0]; id++)
+		if (!strcmp(id->compatible, compat))
+			return true;
+
+	return false;
+}
+
 /**
  *  inv_icm42600_setup() - check and setup chip
  *  @st:	driver internal state
@@ -505,26 +523,24 @@ static int inv_icm42600_set_conf(struct inv_icm42600_state *st,
 static int inv_icm42600_setup(struct inv_icm42600_state *st,
 			      inv_icm42600_bus_setup bus_setup)
 {
-	const struct inv_icm42600_hw *hw;
+	const struct inv_icm42600_hw *hw = &inv_icm42600_hw[st->chip];
 	const struct device *dev = regmap_get_device(st->map);
 	unsigned int val;
-	int chip, ret;
+	int ret;
 
 	/* check chip self-identification value */
 	ret = regmap_read(st->map, INV_ICM42600_REG_WHOAMI, &val);
 	if (ret)
 		return ret;
-
-	for (chip = INV_CHIP_INVALID + 1; chip < INV_CHIP_NB; chip++) {
-		if (inv_icm42600_hw[chip].whoami == val)
-			break;
-	}
-	if (chip == INV_CHIP_NB) {
-		dev_dbg(dev, "unsupported whoami %#02x\n", val);
+	if (val != hw->whoami) {
+		if (inv_icm42600_primary_compatible(dev))
+			dev_err(dev, "invalid whoami %#02x expected %#02x (%s)\n",
+				val, hw->whoami, hw->name);
+		else
+			dev_dbg(dev, "invalid whoami %#02x expected %#02x (%s)\n",
+				val, hw->whoami, hw->name);
 		return -ENODEV;
 	}
-	st->chip = chip;
-	hw = &inv_icm42600_hw[chip];
 	st->name = hw->name;
 
 	/* reset to make sure previous state are not there */

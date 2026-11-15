@@ -1673,6 +1673,22 @@ static bool st_lsm6dsx_match_compatible(struct device *dev, int wai,
 	return false;
 }
 
+static bool st_lsm6dsx_primary_compatible(struct device *dev)
+{
+	const struct of_device_id *id;
+	const char *compat;
+
+	if (!dev->driver || !dev->driver->of_match_table ||
+	    of_property_read_string(dev->of_node, "compatible", &compat))
+		return true;
+
+	for (id = dev->driver->of_match_table; id->compatible[0]; id++)
+		if (!strcmp(id->compatible, compat))
+			return true;
+
+	return false;
+}
+
 static int st_lsm6dsx_check_whoami(struct st_lsm6dsx_hw *hw, int id,
 				   const char **name)
 {
@@ -1701,7 +1717,10 @@ static int st_lsm6dsx_check_whoami(struct st_lsm6dsx_hw *hw, int id,
 
 	if (data != st_lsm6dsx_sensor_settings[i].id[j].wai &&
 	    !st_lsm6dsx_match_compatible(hw->dev, data, &i, &j)) {
-		dev_dbg(hw->dev, "unsupported whoami [%02x]\n", data);
+		if (st_lsm6dsx_primary_compatible(hw->dev))
+			dev_err(hw->dev, "unsupported whoami [%02x]\n", data);
+		else
+			dev_dbg(hw->dev, "unsupported whoami [%02x]\n", data);
 		return -ENODEV;
 	}
 
