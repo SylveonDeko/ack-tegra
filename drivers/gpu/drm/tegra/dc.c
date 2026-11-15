@@ -2356,6 +2356,7 @@ static void tegra_crtc_atomic_enable(struct drm_crtc *crtc,
 	struct drm_display_mode *mode = &crtc->state->adjusted_mode;
 	struct tegra_dc_state *crtc_state = to_dc_state(crtc->state);
 	struct tegra_dc *dc = to_tegra_dc(crtc);
+	bool from_bootloader = dc->inherited || dc->handoff;
 	u32 value;
 	int err;
 
@@ -2407,7 +2408,8 @@ static void tegra_crtc_atomic_enable(struct drm_crtc *crtc,
 
 		tegra_dc_writel(dc, READ_MUX, DC_CMD_STATE_ACCESS);
 	} else {
-		tegra_dc_writel(dc, 0, DC_CMD_REG_ACT_CONTROL);
+		if (from_bootloader)
+			tegra_dc_writel(dc, 0, DC_CMD_REG_ACT_CONTROL);
 
 		value = WIN_A_UF_INT | WIN_B_UF_INT | WIN_C_UF_INT |
 			WIN_A_OF_INT | WIN_B_OF_INT | WIN_C_OF_INT;
