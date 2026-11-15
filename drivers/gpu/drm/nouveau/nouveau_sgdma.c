@@ -90,6 +90,7 @@ nouveau_sgdma_create_ttm(struct ttm_buffer_object *bo, uint32_t page_flags)
 
 	nvbe->page = PAGE_SHIFT;
 	if (!(page_flags & TTM_TT_FLAG_EXTERNAL) && !drm->agp.bridge &&
+	    drm->client.device.info.platform == NV_DEVICE_INFO_V0_SOC &&
 	    nvbo->page > PAGE_SHIFT)
 		nvbe->page = nvbo->page;
 

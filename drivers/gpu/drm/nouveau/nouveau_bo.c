@@ -357,7 +357,8 @@ nouveau_bo_alloc(struct nouveau_cli *cli, u64 *size, int *align, u32 domain,
 				continue;
 
 			/* pick the last one as it will be smallest. */
-			if (pi < 0 || !nvbo->comp || vmm->page[i].comp)
+			if (pi < 0 || !nvbo->comp || vmm->page[i].comp ||
+			    !nouveau_bo_host_comp(drm))
 				pi = i;
 
 			/* Stop once the buffer is larger than the current page size. */
@@ -369,7 +370,7 @@ nouveau_bo_alloc(struct nouveau_cli *cli, u64 *size, int *align, u32 domain,
 			return ERR_PTR(-EINVAL);
 		}
 
-		if (nvbo->comp && !vmm->page[pi].comp) {
+		if (nvbo->comp && !vmm->page[pi].comp && nouveau_bo_host_comp(drm)) {
 			if (mmu->object.oclass >= NVIF_CLASS_MMU_GF100)
 				nvbo->kind = mmu->kind[nvbo->kind];
 			nvbo->comp = 0;
