@@ -2593,11 +2593,7 @@ static int bm92t_probe(struct i2c_client *client)
 	INIT_DELAYED_WORK(&info->power_work, bm92t_power_work);
 
 	if (client->irq > 0) {
-		/*
-		 * Level-triggered (active-low) IRQ wired to BM92T36 ALERT.
-		 * The IRQ stays disabled while the event work runs i2c reads
-		 * and is re-enabled once the controller's status is cleared.
-		 */
+		/* Level-triggered (active-low) IRQ wired to BM92T36 ALERT. */
 		if (request_threaded_irq(client->irq, NULL,
 				bm92t_interrupt_handler,
 				IRQF_ONESHOT, "bm92t",
