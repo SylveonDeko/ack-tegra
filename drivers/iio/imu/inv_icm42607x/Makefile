@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 SylveonDeko
 
 obj-$(CONFIG_INV_ICM42607X) += inv-icm42607x.o
 inv-icm42607x-y += inv_icm42607x_core.o

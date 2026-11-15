@@ -3,6 +3,7 @@
  * ROHM BH1730 ambient light sensor driver
  *
  * Copyright (c) 2021 CTCaer <ctcaer@gmail.com>
+ * Copyright (C) 2026 SylveonDeko
  *
  * Based on previous iio BH1730FVC drivers from:
  * Copyright (c) 2018 Google, Inc.
