@@ -122,6 +122,13 @@ properties:
     $ref: /schemas/types.yaml#/definitions/uint32
     enum: [100000, 400000]
 
+  nvidia,suspend-on-dfll:
+    description:
+      The firmware that enters system suspend expects the CPU to run from
+      the DFLL and powers the CPU cluster down itself, so the DFLL is left
+      running across suspend instead of being disabled and reset.
+    $ref: /schemas/types.yaml#/definitions/flag
+
   # required properties for PWM mode
   nvidia,pwm-period-nanoseconds:
     description: Period of PWM square wave in nanoseconds
