@@ -97,7 +97,7 @@
 		#size-cells = <2>;
 
 		emc: external-memory-controller@7001b000 {
-			compatible = "nvidia,tegra186-emc";
+			compatible = "nvidia,tegra210b01-emc", "nvidia,tegra186-emc";
 			reg = <0x0 0x7001b000 0x0 0x1000>;
 			clocks = <&bpmp 0>;
 			clock-names = "emc";
