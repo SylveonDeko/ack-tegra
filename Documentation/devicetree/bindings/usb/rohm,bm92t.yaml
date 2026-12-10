@@ -39,6 +39,15 @@ properties:
     maxItems: 1
     description: GPIO controlling the external VCONN switch.
 
+  rohm,charger-select-gpios:
+    minItems: 1
+    maxItems: 2
+    description:
+      Input current mode select pins of the battery charger. They are
+      asserted while a Power Delivery contract is active, so the charger
+      uses its adapter input limit, and deasserted otherwise, so it uses
+      its USB input limit.
+
   rohm,dp-disable:
     type: boolean
     description: Disable DisplayPort alternate-mode handling.
