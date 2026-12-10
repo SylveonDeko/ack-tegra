@@ -51,6 +51,7 @@
 #define dP_ACC_200	0x3200
 
 #define MAX17042_VMAX_TOLERANCE		50 /* 50 mV */
+#define MAX17042_SUSPEND_SOC_MIN	2
 
 struct max17042_chip {
 	struct device *dev;
@@ -904,6 +905,18 @@ static void max17042_init_capacity(struct max17042_chip *chip)
 	regmap_update_bits(map, MAX17042_STATUS, STATUS_POR_BIT, 0x0);
 }
 
+static u32 max17042_read_soc(struct max17042_chip *chip)
+{
+	u32 soc = 0;
+
+	if (chip->pdata->enable_current_sense)
+		regmap_read(chip->regmap, MAX17042_RepSOC, &soc);
+	else
+		regmap_read(chip->regmap, MAX17042_VFSOC, &soc);
+
+	return soc >> 8;
+}
+
 static void max17042_set_soc_threshold(struct max17042_chip *chip, u16 off)
 {
 	struct regmap *map = chip->regmap;
@@ -912,11 +925,7 @@ static void max17042_set_soc_threshold(struct max17042_chip *chip, u16 off)
 	/* program interrupt thresholds such that we should
 	 * get interrupt for every 'off' perc change in the soc
 	 */
-	if (chip->pdata->enable_current_sense)
-		regmap_read(map, MAX17042_RepSOC, &soc);
-	else
-		regmap_read(map, MAX17042_VFSOC, &soc);
-	soc >>= 8;
+	soc = max17042_read_soc(chip);
 	soc_tr = (soc + off) << 8;
 	if (off < soc)
 		soc_tr |= soc - off;
@@ -1370,6 +1379,9 @@ static int max17042_suspend(struct device *dev)
 	 */
 	if (chip->irq) {
 		disable_irq(chip->irq);
+		if (max17042_read_soc(chip) > MAX17042_SUSPEND_SOC_MIN)
+			regmap_write(chip->regmap, MAX17042_SALRT_Th,
+				     0xff00 | MAX17042_SUSPEND_SOC_MIN);
 		enable_irq_wake(chip->irq);
 	}
 
