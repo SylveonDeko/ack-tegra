@@ -3058,6 +3058,17 @@ static const struct irq_domain_ops tegra_pmc_irq_domain_ops = {
 	.alloc = tegra_pmc_irq_alloc,
 };
 
+static void tegra210_pmc_clear_wake_status(struct tegra_pmc *pmc)
+{
+	tegra_pmc_writel(pmc, 0, PMC_SW_WAKE_STATUS);
+	tegra_pmc_writel(pmc, 0, PMC_SW_WAKE2_STATUS);
+
+	tegra_pmc_writel(pmc, tegra_pmc_readl(pmc, PMC_WAKE_STATUS),
+			 PMC_WAKE_STATUS);
+	tegra_pmc_writel(pmc, tegra_pmc_readl(pmc, PMC_WAKE2_STATUS),
+			 PMC_WAKE2_STATUS);
+}
+
 static int tegra210_pmc_irq_set_wake(struct irq_data *data, unsigned int on)
 {
 	struct tegra_pmc *pmc = irq_data_get_irq_chip_data(data);
@@ -3068,11 +3079,7 @@ static int tegra210_pmc_irq_set_wake(struct irq_data *data, unsigned int on)
 	bit = data->hwirq % 32;
 
 	/* clear wake status */
-	tegra_pmc_writel(pmc, 0, PMC_SW_WAKE_STATUS);
-	tegra_pmc_writel(pmc, 0, PMC_SW_WAKE2_STATUS);
-
-	tegra_pmc_writel(pmc, 0, PMC_WAKE_STATUS);
-	tegra_pmc_writel(pmc, 0, PMC_WAKE2_STATUS);
+	tegra210_pmc_clear_wake_status(pmc);
 
 	/* enable PMC wake */
 	if (data->hwirq >= 32)
@@ -4533,6 +4540,8 @@ static int tegra210_pmc_syscore_suspend(void *data)
 
 	value |= PMC_CNTRL_CPU_PWRREQ_OE;
 	tegra_pmc_writel(pmc, value, PMC_CNTRL);
+
+	tegra210_pmc_clear_wake_status(pmc);
 
 	return 0;
 }
