@@ -74,12 +74,15 @@ patternProperties:
     type: object
     properties:
       compatible:
-        items:
+        oneOf:
           - enum:
               - nvidia,tegra186-emc
               - nvidia,tegra194-emc
               - nvidia,tegra234-emc
               - nvidia,tegra264-emc
+          - items:
+              - const: nvidia,tegra210b01-emc
+              - const: nvidia,tegra186-emc
 
       reg:
         minItems: 1
