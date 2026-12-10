@@ -879,6 +879,31 @@ static int max17042_init_chip(struct max17042_chip *chip)
 	return 0;
 }
 
+static void max17042_init_capacity(struct max17042_chip *chip)
+{
+	struct max17042_config_data *config = chip->pdata->config_data;
+	struct regmap *map = chip->regmap;
+
+	max17042_write_verify_reg(map, MAX17042_CGAIN, config->cgain);
+	max17042_write_verify_reg(map, MAX17042_COFF, config->coff);
+	max17042_override_por(map, MAX17042_CONFIG, config->config);
+	max17042_override_por(map, MAX17042_LearnCFG, config->learn_cfg);
+	max17042_override_por(map, MAX17042_DesignCap, config->design_cap);
+	max17042_override_por(map, MAX17042_FullCAP, config->fullcap);
+	max17042_override_por(map, MAX17042_FullCAPNom, config->fullcapnom);
+	msleep(500);
+
+	regmap_write(map, MAX17042_CONFIG, config->config);
+	regmap_write(map, MAX17042_LearnCFG, config->learn_cfg);
+	max17042_update_capacity_regs(chip);
+	msleep(350);
+
+	max17042_reset_vfsoc0_reg(chip);
+	max17042_load_new_capacity_params(chip);
+
+	regmap_update_bits(map, MAX17042_STATUS, STATUS_POR_BIT, 0x0);
+}
+
 static void max17042_set_soc_threshold(struct max17042_chip *chip, u16 off)
 {
 	struct regmap *map = chip->regmap;
@@ -928,7 +953,9 @@ static void max17042_init_worker(struct work_struct *work)
 	int ret;
 
 	/* Initialize registers according to values from the platform data */
-	if (chip->pdata->enable_por_init && chip->pdata->config_data) {
+	if (chip->pdata->por_capacity_only && chip->pdata->config_data) {
+		max17042_init_capacity(chip);
+	} else if (chip->pdata->enable_por_init && chip->pdata->config_data) {
 		ret = max17042_init_chip(chip);
 		if (ret)
 			return;
@@ -938,6 +965,50 @@ static void max17042_init_worker(struct work_struct *work)
 }
 
 #ifdef CONFIG_OF
+static void max17042_get_of_capacity(struct max17042_chip *chip,
+				     struct max17042_platform_data *pdata)
+{
+	struct device_node *np = chip->dev->of_node;
+	struct max17042_config_data *config;
+	struct device_node *battery;
+	u32 uah, cfg, learn_cfg, cgain = 0x4000;
+	u64 cap;
+	int err;
+
+	battery = of_parse_phandle(np, "monitored-battery", 0);
+	if (!battery)
+		return;
+
+	err = of_property_read_u32(battery, "charge-full-design-microamp-hours",
+				   &uah);
+	of_node_put(battery);
+	if (err)
+		return;
+
+	if (of_property_read_u32(np, "maxim,config", &cfg) ||
+	    of_property_read_u32(np, "maxim,learn-cfg", &learn_cfg))
+		return;
+
+	of_property_read_u32(np, "maxim,cgain", &cgain);
+
+	config = devm_kzalloc(chip->dev, sizeof(*config), GFP_KERNEL);
+	if (!config)
+		return;
+
+	cap = (u64)uah * (pdata->r_sns ?: MAX17042_DEFAULT_SNS_RESISTOR);
+	do_div(cap, 5000000);
+
+	config->design_cap = min_t(u64, cap, U16_MAX);
+	config->fullcap = config->design_cap;
+	config->fullcapnom = config->design_cap;
+	config->config = cfg;
+	config->learn_cfg = learn_cfg;
+	config->cgain = cgain;
+
+	pdata->config_data = config;
+	pdata->por_capacity_only = true;
+}
+
 static struct max17042_platform_data *
 max17042_get_of_pdata(struct max17042_chip *chip)
 {
@@ -971,6 +1042,8 @@ max17042_get_of_pdata(struct max17042_chip *chip)
 		pdata->vmin = INT_MIN;
 	if (of_property_read_s32(np, "maxim,over-volt", &pdata->vmax))
 		pdata->vmax = INT_MAX;
+
+	max17042_get_of_capacity(chip, pdata);
 
 	return pdata;
 }
@@ -1210,6 +1283,14 @@ static int max17042_probe(struct i2c_client *client, struct device *dev, int irq
 	chip->irq = irq;
 
 	regmap_read(chip->regmap, MAX17042_STATUS, &val);
+	if (!(val & STATUS_POR_BIT) && chip->pdata->por_capacity_only &&
+	    chip->pdata->config_data) {
+		unsigned int cgain;
+
+		regmap_read(chip->regmap, MAX17042_CGAIN, &cgain);
+		if (cgain != chip->pdata->config_data->cgain)
+			val |= STATUS_POR_BIT;
+	}
 	if (val & STATUS_POR_BIT) {
 		ret = devm_work_autocancel(dev, &chip->work,
 					   max17042_init_worker);
