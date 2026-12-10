@@ -1292,6 +1292,19 @@ static int joycon_set_report_mode(struct joycon_ctlr *ctlr)
 	return joycon_send_subcmd(ctlr, req, 1, HZ);
 }
 
+static int joycon_disable_shipment_mode(struct joycon_ctlr *ctlr)
+{
+	struct joycon_subcmd_request *req;
+	u8 buffer[sizeof(*req) + 1] = { 0 };
+
+	req = (struct joycon_subcmd_request *)buffer;
+	req->subcmd_id = JC_SUBCMD_LOW_POWER_MODE;
+	req->data[0] = 0x00;
+
+	hid_dbg(ctlr->hdev, "disabling shipment mode\n");
+	return joycon_send_subcmd(ctlr, req, 1, HZ/4);
+}
+
 static int joycon_enable_rumble(struct joycon_ctlr *ctlr)
 {
 	struct joycon_subcmd_request *req;
@@ -2537,6 +2550,13 @@ static int joycon_init(struct hid_device *hdev)
 	if (ret) {
 		hid_err(hdev, "Failed to set report mode; ret=%d\n", ret);
 		goto out_unlock;
+	}
+
+	if (!joycon_using_usb(ctlr)) {
+		ret = joycon_disable_shipment_mode(ctlr);
+		if (ret)
+			hid_warn(hdev, "Failed to disable shipment mode; ret=%d\n", ret);
+		ret = 0;
 	}
 
 	if (joycon_has_rumble(ctlr)) {
