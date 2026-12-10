@@ -734,9 +734,7 @@ static int tegra_dsi_pad_calibrate(struct tegra_dsi *dsi)
 		tegra_dsi_writel(dsi, value, DSI_PAD_CONTROL_2);
 	}
 
-	value = tegra_dsi_readl(dsi, dsi->regmap->preemphasis);
-
-	value |= DSI_PAD_PREEMP_PD_CLK(0x3) | DSI_PAD_PREEMP_PU_CLK(0x3) |
+	value = DSI_PAD_PREEMP_PD_CLK(0x3) | DSI_PAD_PREEMP_PU_CLK(0x3) |
 		DSI_PAD_PREEMP_PD(0x03) | DSI_PAD_PREEMP_PU(0x3);
 	tegra_dsi_writel(dsi, value, dsi->regmap->preemphasis);
 
