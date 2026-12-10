@@ -3165,8 +3165,14 @@ static void tegra210_disable_cpu_clock(u32 cpu)
 #define car_writel(_val, _base, _off) \
 		writel_relaxed(_val, clk_base + (_base) + ((_off) * 4))
 
+#define SCLK_BURST_POLICY 0x028
+#define SUPER_SCLK_DIVIDER 0x02c
+#define SYSTEM_CLK_RATE 0x030
+
 static u32 spare_reg_ctx, misc_clk_enb_ctx, clk_msk_arm_ctx;
 static u32 cpu_softrst_ctx[3];
+static u32 sclk_burst_ctx, sclk_div_ctx, sys_clk_rate_ctx;
+static u32 pex_sata_usb_rx_byp_ctx;
 
 static int tegra210_clk_suspend(void *data)
 {
@@ -3184,6 +3190,11 @@ static int tegra210_clk_suspend(void *data)
 
 	for (i = 0; i < ARRAY_SIZE(cpu_softrst_ctx); i++)
 		cpu_softrst_ctx[i] = car_readl(CPU_SOFTRST_CTRL, i);
+
+	sclk_burst_ctx = readl_relaxed(clk_base + SCLK_BURST_POLICY);
+	sclk_div_ctx = readl_relaxed(clk_base + SUPER_SCLK_DIVIDER);
+	sys_clk_rate_ctx = readl_relaxed(clk_base + SYSTEM_CLK_RATE);
+	pex_sata_usb_rx_byp_ctx = readl_relaxed(clk_base + PEX_SATA_USB_RX_BYP);
 
 	tegra_clk_periph_suspend();
 	return 0;
@@ -3206,6 +3217,11 @@ static void tegra210_clk_resume(void *data)
 	for (i = 0; i < ARRAY_SIZE(cpu_softrst_ctx); i++)
 		car_writel(cpu_softrst_ctx[i], CPU_SOFTRST_CTRL, i);
 
+	writel_relaxed(sys_clk_rate_ctx, clk_base + SYSTEM_CLK_RATE);
+	writel_relaxed(sclk_div_ctx, clk_base + SUPER_SCLK_DIVIDER);
+	writel_relaxed(sclk_burst_ctx, clk_base + SCLK_BURST_POLICY);
+	fence_udelay(2, clk_base);
+
 	/*
 	 * Tegra clock programming sequence recommends peripheral clock to
 	 * be enabled prior to changing its clock source and divider to
@@ -3227,6 +3243,7 @@ static void tegra210_clk_resume(void *data)
 	/* restore PLLs and all peripheral clock rates */
 	tegra210b01_init_pllu();
 	clk_restore_context();
+	writel_relaxed(pex_sata_usb_rx_byp_ctx, clk_base + PEX_SATA_USB_RX_BYP);
 
 	/* restore saved context of peripheral clocks and reset state */
 	tegra_clk_periph_resume();
