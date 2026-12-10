@@ -923,6 +923,20 @@ static void max17042_set_soc_threshold(struct max17042_chip *chip, u16 off)
 	regmap_write(map, MAX17042_SALRT_Th, soc_tr);
 }
 
+static void max17042_set_temp_threshold(struct max17042_chip *chip)
+{
+	int min = chip->pdata->temp_min;
+	int max = chip->pdata->temp_max;
+	u32 talrt = 0x7f80;
+
+	if (min != INT_MIN)
+		talrt = (talrt & 0xff00) | (u8)clamp(min / 10, -128, 127);
+	if (max != INT_MAX)
+		talrt = (talrt & 0x00ff) | ((u8)clamp(max / 10, -128, 127) << 8);
+
+	regmap_write(chip->regmap, MAX17042_TALRT_Th, talrt);
+}
+
 static irqreturn_t max17042_thread_handler(int id, void *dev)
 {
 	struct max17042_chip *chip = dev;
@@ -1270,6 +1284,9 @@ static int max17042_probe(struct i2c_client *client, struct device *dev, int irq
 					CFG_ALRT_BIT_ENBL,
 					CFG_ALRT_BIT_ENBL);
 			max17042_set_soc_threshold(chip, 1);
+			max17042_set_temp_threshold(chip);
+			regmap_clear_bits(chip->regmap, MAX17042_STATUS,
+					  0xFFFF & ~(STATUS_POR_BIT | STATUS_BST_BIT));
 		} else {
 			irq = 0;
 			if (ret != -EBUSY)
