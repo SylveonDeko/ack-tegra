@@ -53,6 +53,12 @@ properties:
       If this property is set, the operating system does not try to create a
       battery device.
 
+  disable-reset:
+    type: boolean
+    description: |
+      Do not reset the charger registers at probe, so input and charge
+      limits set by the bootloader or another driver are kept.
+
   monitored-battery:
     description: |
       phandle to a "simple-battery" compatible node.
