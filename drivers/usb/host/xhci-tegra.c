@@ -316,6 +316,7 @@ struct tegra_xusb {
 	} fw;
 
 	bool suspended;
+	bool padctl_wake_masked;
 	struct tegra_xusb_context context;
 	u8 lp0_utmi_pad_mask;
 	int num_wakes;
@@ -1271,6 +1272,12 @@ static irqreturn_t tegra_xusb_padctl_irq(int irq, void *data)
 	mutex_lock(&tegra->lock);
 
 	if (tegra->suspended) {
+		if (!tegra->padctl_wake_masked) {
+			disable_irq_nosync(irq);
+			tegra->padctl_wake_masked = true;
+			pm_wakeup_event(tegra->dev, 0);
+		}
+
 		mutex_unlock(&tegra->lock);
 		return IRQ_HANDLED;
 	}
@@ -2446,6 +2453,12 @@ static __maybe_unused int tegra_xusb_resume(struct device *dev)
 		for (i = 0; i < tegra->num_wakes; i++)
 			disable_irq_wake(tegra->wake_irqs[i]);
 	}
+
+	if (tegra->padctl_wake_masked) {
+		tegra->padctl_wake_masked = false;
+		enable_irq(tegra->padctl_irq);
+	}
+
 	tegra->suspended = false;
 	mutex_unlock(&tegra->lock);
 
