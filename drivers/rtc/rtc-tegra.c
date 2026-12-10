@@ -205,6 +205,10 @@ static int tegra_rtc_set_alarm(struct device *dev, struct rtc_wkalrm *alarm)
 	dev_vdbg(dev, "alarm read back as %d\n",
 		 readl(info->base + TEGRA_RTC_REG_SECONDS_ALARM0));
 
+	tegra_rtc_wait_while_busy(dev);
+	writel(TEGRA_RTC_INTR_STATUS_SEC_ALARM0,
+	       info->base + TEGRA_RTC_REG_INTR_STATUS);
+
 	/* if successfully written and alarm is enabled ... */
 	if (sec) {
 		tegra_rtc_alarm_irq_enable(dev, 1);
