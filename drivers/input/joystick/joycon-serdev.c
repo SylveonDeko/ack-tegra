@@ -53,6 +53,8 @@
 #include <linux/spinlock.h>
 #include <linux/unaligned.h>
 
+#include <dt-bindings/leds/common.h>
+
 /*
  * Reference the url below for the following protocol defines:
  * https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering
@@ -2864,10 +2866,10 @@ static int joycon_home_led_brightness_set(struct led_classdev *led,
 }
 
 static const char * const joycon_player_led_names[] = {
-	"player1",
-	"player2",
-	"player3",
-	"player4"
+	LED_FUNCTION_PLAYER1,
+	LED_FUNCTION_PLAYER2,
+	LED_FUNCTION_PLAYER3,
+	LED_FUNCTION_PLAYER4
 };
 
 static void joycon_led_worker(struct work_struct *work)
@@ -2917,7 +2919,7 @@ static int joycon_leds_create(struct joycon_ctlr *ctlr)
 
 	/* Configure the player LEDs */
 	for (i = 0; i < JC_NUM_LEDS; i++) {
-		name = devm_kasprintf(dev, GFP_KERNEL, "%s:%s", d_name,
+		name = devm_kasprintf(dev, GFP_KERNEL, "%s:green:%s", d_name,
 				      joycon_player_led_names[i]);
 		if (!name) {
 			mutex_unlock(&joycon_input_num_mutex);
@@ -2946,7 +2948,7 @@ static int joycon_leds_create(struct joycon_ctlr *ctlr)
 
 	/* Configure the home LED */
 	if (ctlr->ctlr_type == JOYCON_TYPE_RIGHT) {
-		name = devm_kasprintf(dev, GFP_KERNEL, "%s:%s", d_name, "home");
+		name = devm_kasprintf(dev, GFP_KERNEL, "%s:blue:%s", d_name, LED_FUNCTION_PLAYER5);
 		if (!name)
 			return ret;
 
