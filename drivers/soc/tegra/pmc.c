@@ -87,6 +87,8 @@
 #define  DPD_SAMPLE_ENABLE		BIT(0)
 #define  DPD_SAMPLE_DISABLE		(0 << 0)
 
+#define DPD_ENABLE			0x024
+
 #define PWRGATE_TOGGLE			0x30
 #define  PWRGATE_TOGGLE_START		BIT(8)
 
@@ -4546,8 +4548,17 @@ static int tegra210_pmc_syscore_suspend(void *data)
 	return 0;
 }
 
+static void tegra210_pmc_syscore_resume(void *data)
+{
+	struct tegra_pmc *pmc = data;
+
+	tegra_pmc_writel(pmc, DPD_SAMPLE_DISABLE, DPD_SAMPLE);
+	tegra_pmc_writel(pmc, 0, DPD_ENABLE);
+}
+
 static const struct syscore_ops tegra210_pmc_syscore_ops = {
 	.suspend = tegra210_pmc_syscore_suspend,
+	.resume = tegra210_pmc_syscore_resume,
 };
 
 static void tegra210_pmc_init(struct tegra_pmc *pmc)
