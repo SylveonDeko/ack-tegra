@@ -142,6 +142,7 @@ struct bcm_device {
 #ifdef CONFIG_PM
 	struct hci_uart		*hu;
 	bool			is_suspended;
+	bool			wake_hold;
 #endif
 	bool			no_early_set_baudrate;
 	bool			drive_rts_on_open;
@@ -325,6 +326,10 @@ static irqreturn_t bcm_host_wake(int irq, void *data)
 
 	bt_dev_dbg(bdev, "Host wake IRQ");
 
+	if (bdev->wake_hold) {
+		bdev->wake_hold = false;
+		pm_wakeup_event(bdev->dev, BCM_AUTOSUSPEND_DELAY);
+	}
 	pm_runtime_get(bdev->dev);
 	pm_runtime_put_autosuspend(bdev->dev);
 
@@ -837,8 +842,10 @@ static int bcm_suspend(struct device *dev)
 
 	if (device_may_wakeup(dev) && bdev->irq > 0) {
 		error = enable_irq_wake(bdev->irq);
-		if (!error)
+		if (!error) {
+			bdev->wake_hold = true;
 			bt_dev_dbg(bdev, "BCM irq: enabled");
+		}
 	}
 
 unlock:
