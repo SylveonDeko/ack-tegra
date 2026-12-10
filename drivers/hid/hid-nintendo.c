@@ -41,6 +41,7 @@
 #include <linux/list.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
+#include <linux/pm_wakeup.h>
 #include <linux/power_supply.h>
 #include <linux/spinlock.h>
 #include <linux/suspend.h>
@@ -629,6 +630,8 @@ struct joycon_ctlr {
 	int rumble_queue_tail;
 	struct workqueue_struct *rumble_queue;
 	struct work_struct rumble_worker;
+	struct wakeup_source *wake_ws;
+	bool home_wake;
 	unsigned int rumble_msecs;
 	u16 rumble_ll_freq;
 	u16 rumble_lh_freq;
@@ -2660,6 +2663,53 @@ static int nintendo_hid_event(struct hid_device *hdev,
 	return joycon_ctlr_handle_event(ctlr, raw_data, size);
 }
 
+#define JC_HOME_WAKE_HOLD_MS	10000
+
+static ssize_t home_wake_show(struct device *dev,
+			      struct device_attribute *attr, char *buf)
+{
+	struct joycon_ctlr *ctlr = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%d\n", ctlr ? ctlr->home_wake : 0);
+}
+static DEVICE_ATTR_RO(home_wake);
+
+static struct attribute *joycon_attrs[] = {
+	&dev_attr_home_wake.attr,
+	NULL,
+};
+ATTRIBUTE_GROUPS(joycon);
+
+static int joycon_check_wake_button(struct joycon_ctlr *ctlr)
+{
+	struct joycon_subcmd_request req = { 0 };
+	struct joycon_input_report *report;
+	u16 home_held = 0;
+	int ret;
+
+	req.subcmd_id = JC_SUBCMD_TRIGGERS_ELAPSED;
+	mutex_lock(&ctlr->output_mutex);
+	ret = joycon_send_subcmd(ctlr, &req, 0, HZ);
+	if (!ret) {
+		report = (struct joycon_input_report *)ctlr->input_buf;
+		home_held = get_unaligned_le16(&report->subcmd_reply.data[12]);
+	}
+	mutex_unlock(&ctlr->output_mutex);
+	if (ret)
+		return ret;
+
+	if (!home_held)
+		return 0;
+
+	ctlr->wake_ws = wakeup_source_register(&ctlr->hdev->dev,
+					       dev_name(&ctlr->hdev->dev));
+	if (ctlr->wake_ws)
+		__pm_wakeup_event(ctlr->wake_ws, JC_HOME_WAKE_HOLD_MS);
+	ctlr->home_wake = true;
+
+	return 0;
+}
+
 static int nintendo_hid_probe(struct hid_device *hdev,
 			    const struct hid_device_id *id)
 {
@@ -2725,6 +2775,9 @@ static int nintendo_hid_probe(struct hid_device *hdev,
 		hid_err(hdev, "Failed to initialize controller; ret=%d\n", ret);
 		goto err_close;
 	}
+
+	if (!joycon_using_usb(ctlr))
+		joycon_check_wake_button(ctlr);
 
 	/* Initialize the leds */
 	ret = joycon_leds_create(ctlr);
@@ -2850,6 +2903,7 @@ static void nintendo_hid_remove(struct hid_device *hdev)
 	list_del(&ctlr->list);
 	mutex_unlock(&joycon_ctlr_list_mutex);
 
+	wakeup_source_unregister(ctlr->wake_ws);
 	destroy_workqueue(ctlr->rumble_queue);
 	ida_free(&nintendo_player_id_allocator, ctlr->player_id);
 
@@ -2936,6 +2990,9 @@ static struct hid_driver nintendo_hid_driver = {
 	.raw_event	= nintendo_hid_event,
 	.resume		= pm_ptr(nintendo_hid_resume),
 	.suspend	= pm_ptr(nintendo_hid_suspend),
+	.driver		= {
+		.dev_groups = joycon_groups,
+	},
 };
 static int __init nintendo_init(void)
 {
