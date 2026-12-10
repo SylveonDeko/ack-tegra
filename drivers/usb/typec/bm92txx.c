@@ -22,6 +22,7 @@
 #include <linux/module.h>
 #include <linux/i2c.h>
 #include <linux/gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/of_gpio.h>
@@ -429,6 +430,7 @@ struct bm92t_info {
 	bool vbus_suspended;
 	bool pd_charging_enabled;
 	bool usb_charging;
+	struct gpio_descs *charger_select;
 	unsigned int fw_type;
 	unsigned int fw_revision;
 
@@ -736,6 +738,21 @@ static int bm92t_set_current_limit(struct bm92t_info *info, int max_ua)
 	return ret;
 }
 
+static void bm92t_set_charger_adapter_mode(struct bm92t_info *info, bool adapter)
+{
+	DECLARE_BITMAP(values, 2);
+
+	if (!info->charger_select)
+		return;
+
+	bitmap_zero(values, 2);
+	if (adapter)
+		bitmap_fill(values, 2);
+	gpiod_set_array_value_cansleep(info->charger_select->ndescs,
+				       info->charger_select->desc,
+				       info->charger_select->info, values);
+}
+
 static bool bm92t_get_vbus_enabled(struct bm92t_info *info)
 {
 	bool enabled = false;
@@ -935,6 +952,7 @@ static void bm92t_power_work(struct work_struct *work)
 	struct bm92t_info *info = container_of(to_delayed_work(work),
 					       struct bm92t_info, power_work);
 
+	bm92t_set_charger_adapter_mode(info, true);
 	bm92t_set_current_limit(info, info->cable.charging_limit * 1000u);
 	info->pd_charging_enabled = true;
 	power_supply_changed(info->psy);
@@ -1405,6 +1423,7 @@ src_fault:
 				bm92t_set_current_limit(info, 0);
 				info->pd_charging_enabled = false;
 				info->usb_charging = false;
+				bm92t_set_charger_adapter_mode(info, false);
 				power_supply_changed(info->psy);
 			}
 
@@ -2499,6 +2518,13 @@ static int bm92t_probe(struct i2c_client *client)
 		}
 		gpio_direction_output(info->pdata->vconn_en_gpio, 0);
 	}
+
+	info->charger_select = devm_gpiod_get_array_optional(&client->dev,
+							     "rohm,charger-select",
+							     GPIOD_OUT_LOW);
+	if (IS_ERR(info->charger_select))
+		return dev_err_probe(&client->dev, PTR_ERR(info->charger_select),
+				     "failed to get charger select GPIOs\n");
 
 	/* Get connector fwnode (st style) */
 	connector = device_get_named_child_node(&client->dev, "connector");
