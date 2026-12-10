@@ -23,6 +23,7 @@ struct tegra186_emc_dvfs {
 
 struct tegra186_emc_soc {
 	unsigned int bytes_per_clock;
+	bool suspend_rate;
 };
 
 struct tegra186_emc {
@@ -44,6 +45,8 @@ struct tegra186_emc {
 	struct icc_provider provider;
 
 	struct tegra_emc_rate_requests reqs;
+
+	unsigned long resume_rate;
 };
 
 /*
@@ -352,6 +355,49 @@ remove_nodes:
 	return dev_err_probe(emc->dev, err, "failed to initialize ICC\n");
 }
 
+static int tegra186_emc_suspend(struct device *dev)
+{
+	struct tegra186_emc *emc = dev_get_drvdata(dev);
+	unsigned long rate = ULONG_MAX;
+	unsigned int i;
+	int err;
+
+	if (!emc->soc->suspend_rate || !emc->num_dvfs)
+		return 0;
+
+	for (i = 0; i < emc->num_dvfs; i++)
+		rate = min(rate, emc->dvfs[i].rate);
+
+	emc->resume_rate = clk_get_rate(emc->clk);
+
+	err = clk_set_rate(emc->clk, rate);
+	if (err)
+		dev_err(dev, "failed to set suspend rate: %d\n", err);
+
+	return 0;
+}
+
+static int tegra186_emc_resume(struct device *dev)
+{
+	struct tegra186_emc *emc = dev_get_drvdata(dev);
+	int err;
+
+	if (!emc->resume_rate)
+		return 0;
+
+	err = clk_set_rate(emc->clk, emc->resume_rate);
+	if (err)
+		dev_err(dev, "failed to restore rate: %d\n", err);
+
+	emc->resume_rate = 0;
+
+	return 0;
+}
+
+static const struct dev_pm_ops tegra186_emc_pm_ops = {
+	LATE_SYSTEM_SLEEP_PM_OPS(tegra186_emc_suspend, tegra186_emc_resume)
+};
+
 static int tegra186_emc_probe(struct platform_device *pdev)
 {
 	struct tegra_mc *mc = dev_get_drvdata(pdev->dev.parent);
@@ -446,6 +492,7 @@ static const struct tegra186_emc_soc tegra186_emc_soc = {
 
 static const struct tegra186_emc_soc tegra210b01_emc_soc = {
 	.bytes_per_clock = 16,
+	.suspend_rate = true,
 };
 
 static const struct of_device_id tegra186_emc_of_match[] = {
@@ -474,6 +521,7 @@ static struct platform_driver tegra186_emc_driver = {
 		.of_match_table = tegra186_emc_of_match,
 		.suppress_bind_attrs = true,
 		.sync_state = icc_sync_state,
+		.pm = pm_sleep_ptr(&tegra186_emc_pm_ops),
 	},
 	.probe = tegra186_emc_probe,
 	.remove = tegra186_emc_remove,
