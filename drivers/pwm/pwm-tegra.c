@@ -243,18 +243,30 @@ static int tegra_pwm_apply(struct pwm_chip *chip, struct pwm_device *pwm,
 {
 	int err;
 	bool enabled = pwm->state.enabled;
-
-	if (state->polarity != PWM_POLARITY_NORMAL)
-		return -EINVAL;
+	bool inverted = state->polarity == PWM_POLARITY_INVERSED;
+	u64 duty_cycle = state->duty_cycle;
 
 	if (!state->enabled) {
+		if (inverted) {
+			err = tegra_pwm_config(chip, pwm, state->period,
+					       state->period);
+			if (err)
+				return err;
+			if (!enabled)
+				err = tegra_pwm_enable(chip, pwm);
+			return err;
+		}
+
 		if (enabled)
 			tegra_pwm_disable(chip, pwm);
 
 		return 0;
 	}
 
-	err = tegra_pwm_config(chip, pwm, state->duty_cycle, state->period);
+	if (inverted)
+		duty_cycle = state->period - duty_cycle;
+
+	err = tegra_pwm_config(chip, pwm, duty_cycle, state->period);
 	if (err)
 		return err;
 
