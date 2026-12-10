@@ -38,9 +38,12 @@
 #include <linux/input.h>
 #include <linux/jiffies.h>
 #include <linux/leds.h>
+#include <linux/list.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/power_supply.h>
 #include <linux/spinlock.h>
+#include <linux/suspend.h>
 
 /*
  * Reference the url below for the following HID report defines:
@@ -309,6 +312,7 @@ enum joycon_ctlr_state {
 	JOYCON_CTLR_STATE_READ,
 	JOYCON_CTLR_STATE_REMOVED,
 	JOYCON_CTLR_STATE_SUSPENDED,
+	JOYCON_CTLR_STATE_ASLEEP,
 };
 
 /* Controller type received as part of device info */
@@ -563,9 +567,18 @@ static const enum led_brightness joycon_player_led_patterns[JC_NUM_LED_PATTERNS]
 	{ 0, 1, 1, 0 },
 };
 
+static LIST_HEAD(joycon_ctlr_list);
+static DEFINE_MUTEX(joycon_ctlr_list_mutex);
+
+static bool joycon_sleep_on_suspend;
+module_param_named(sleep_on_suspend, joycon_sleep_on_suspend, bool, 0644);
+MODULE_PARM_DESC(sleep_on_suspend,
+		 "Put Bluetooth controllers to sleep on system suspend so only HOME reconnects them");
+
 /* Each physical controller is associated with a joycon_ctlr struct */
 struct joycon_ctlr {
 	struct hid_device *hdev;
+	struct list_head list;
 	struct input_dev *input;
 	u32 player_id;
 	struct led_classdev leds[JC_NUM_LEDS]; /* player leds */
@@ -931,7 +944,8 @@ static int joycon_send_subcmd(struct joycon_ctlr *ctlr,
 	 * If the controller has been removed, just return ENODEV so the LED
 	 * subsystem doesn't print invalid errors on removal.
 	 */
-	if (ctlr->ctlr_state == JOYCON_CTLR_STATE_REMOVED) {
+	if (ctlr->ctlr_state == JOYCON_CTLR_STATE_REMOVED ||
+	    ctlr->ctlr_state == JOYCON_CTLR_STATE_ASLEEP) {
 		spin_unlock_irqrestore(&ctlr->lock, flags);
 		return -ENODEV;
 	}
@@ -1794,7 +1808,8 @@ static int joycon_send_rumble_data(struct joycon_ctlr *ctlr)
 	 * If the controller has been removed, just return ENODEV so the LED
 	 * subsystem doesn't print invalid errors on removal.
 	 */
-	if (ctlr->ctlr_state == JOYCON_CTLR_STATE_REMOVED) {
+	if (ctlr->ctlr_state == JOYCON_CTLR_STATE_REMOVED ||
+	    ctlr->ctlr_state == JOYCON_CTLR_STATE_ASLEEP) {
 		spin_unlock_irqrestore(&ctlr->lock, flags);
 		return -ENODEV;
 	}
@@ -2733,6 +2748,10 @@ static int nintendo_hid_probe(struct hid_device *hdev,
 
 	ctlr->ctlr_state = JOYCON_CTLR_STATE_READ;
 
+	mutex_lock(&joycon_ctlr_list_mutex);
+	list_add_tail(&ctlr->list, &joycon_ctlr_list);
+	mutex_unlock(&joycon_ctlr_list_mutex);
+
 	hid_dbg(hdev, "probe - success\n");
 	return 0;
 
@@ -2749,6 +2768,72 @@ err:
 	return ret;
 }
 
+#define JC_HCI_STATE_SLEEP	0x00
+
+static int joycon_set_hci_state(struct joycon_ctlr *ctlr, u8 state)
+{
+	struct joycon_subcmd_request *req;
+	u8 buffer[sizeof(*req) + 1] = { 0 };
+	unsigned long flags;
+
+	req = (struct joycon_subcmd_request *)buffer;
+	req->output_id = JC_OUTPUT_RUMBLE_AND_SUBCMD;
+	req->subcmd_id = JC_SUBCMD_SET_HCI_STATE;
+	req->data[0] = state;
+
+	spin_lock_irqsave(&ctlr->lock, flags);
+	if (ctlr->ctlr_state == JOYCON_CTLR_STATE_REMOVED) {
+		spin_unlock_irqrestore(&ctlr->lock, flags);
+		return -ENODEV;
+	}
+	memcpy(req->rumble_data, ctlr->rumble_data[ctlr->rumble_queue_tail],
+	       JC_RUMBLE_DATA_SIZE);
+	spin_unlock_irqrestore(&ctlr->lock, flags);
+
+	req->packet_num = ctlr->subcmd_num;
+	if (++ctlr->subcmd_num > 0xF)
+		ctlr->subcmd_num = 0;
+
+	hid_dbg(ctlr->hdev, "setting hci state %u\n", state);
+	return __joycon_hid_send(ctlr->hdev, buffer, sizeof(buffer));
+}
+
+static int joycon_pm_notifier(struct notifier_block *nb, unsigned long action,
+			      void *data)
+{
+	struct joycon_ctlr *ctlr;
+	unsigned long flags;
+	int ret;
+
+	if (action != PM_SUSPEND_PREPARE || !joycon_sleep_on_suspend)
+		return NOTIFY_DONE;
+
+	mutex_lock(&joycon_ctlr_list_mutex);
+	list_for_each_entry(ctlr, &joycon_ctlr_list, list) {
+		if (joycon_using_usb(ctlr) ||
+		    ctlr->ctlr_state != JOYCON_CTLR_STATE_READ)
+			continue;
+
+		mutex_lock(&ctlr->output_mutex);
+		ret = joycon_set_hci_state(ctlr, JC_HCI_STATE_SLEEP);
+		if (ret >= 0) {
+			spin_lock_irqsave(&ctlr->lock, flags);
+			ctlr->ctlr_state = JOYCON_CTLR_STATE_ASLEEP;
+			spin_unlock_irqrestore(&ctlr->lock, flags);
+		}
+		mutex_unlock(&ctlr->output_mutex);
+		if (ret < 0)
+			hid_warn(ctlr->hdev, "Failed to put controller to sleep; ret=%d\n", ret);
+	}
+	mutex_unlock(&joycon_ctlr_list_mutex);
+
+	return NOTIFY_DONE;
+}
+
+static struct notifier_block joycon_pm_nb = {
+	.notifier_call = joycon_pm_notifier,
+};
+
 static void nintendo_hid_remove(struct hid_device *hdev)
 {
 	struct joycon_ctlr *ctlr = hid_get_drvdata(hdev);
@@ -2760,6 +2845,10 @@ static void nintendo_hid_remove(struct hid_device *hdev)
 	spin_lock_irqsave(&ctlr->lock, flags);
 	ctlr->ctlr_state = JOYCON_CTLR_STATE_REMOVED;
 	spin_unlock_irqrestore(&ctlr->lock, flags);
+
+	mutex_lock(&joycon_ctlr_list_mutex);
+	list_del(&ctlr->list);
+	mutex_unlock(&joycon_ctlr_list_mutex);
 
 	destroy_workqueue(ctlr->rumble_queue);
 	ida_free(&nintendo_player_id_allocator, ctlr->player_id);
@@ -2776,7 +2865,8 @@ static int nintendo_hid_resume(struct hid_device *hdev)
 	hid_dbg(hdev, "resume\n");
 	if (!joycon_using_usb(ctlr)) {
 		hid_dbg(hdev, "no-op resume for bt ctlr\n");
-		ctlr->ctlr_state = JOYCON_CTLR_STATE_READ;
+		if (ctlr->ctlr_state != JOYCON_CTLR_STATE_ASLEEP)
+			ctlr->ctlr_state = JOYCON_CTLR_STATE_READ;
 		return 0;
 	}
 
@@ -2806,7 +2896,8 @@ static int nintendo_hid_suspend(struct hid_device *hdev, pm_message_t message)
 	 * connectivity prior to suspend (but not long enough to result in
 	 * complete disconnection).
 	 */
-	ctlr->ctlr_state = JOYCON_CTLR_STATE_SUSPENDED;
+	if (ctlr->ctlr_state != JOYCON_CTLR_STATE_ASLEEP)
+		ctlr->ctlr_state = JOYCON_CTLR_STATE_SUSPENDED;
 	return 0;
 }
 
@@ -2848,11 +2939,22 @@ static struct hid_driver nintendo_hid_driver = {
 };
 static int __init nintendo_init(void)
 {
-	return hid_register_driver(&nintendo_hid_driver);
+	int ret;
+
+	ret = hid_register_driver(&nintendo_hid_driver);
+	if (ret)
+		return ret;
+
+	ret = register_pm_notifier(&joycon_pm_nb);
+	if (ret)
+		hid_unregister_driver(&nintendo_hid_driver);
+
+	return ret;
 }
 
 static void __exit nintendo_exit(void)
 {
+	unregister_pm_notifier(&joycon_pm_nb);
 	hid_unregister_driver(&nintendo_hid_driver);
 	ida_destroy(&nintendo_player_id_allocator);
 }
