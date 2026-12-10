@@ -7,6 +7,7 @@
 #include <linux/debugfs.h>
 #include <linux/module.h>
 #include <linux/mod_devicetable.h>
+#include <linux/of.h>
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <linux/pm_opp.h>
@@ -20,7 +21,12 @@ struct tegra186_emc_dvfs {
 	unsigned long rate;
 };
 
+struct tegra186_emc_soc {
+	unsigned int bytes_per_clock;
+};
+
 struct tegra186_emc {
+	const struct tegra186_emc_soc *soc;
 	struct tegra_bpmp *bpmp;
 	struct device *dev;
 	struct clk *clk;
@@ -246,7 +252,6 @@ static int tegra186_emc_icc_set_bw(struct icc_node *src, struct icc_node *dst)
 	unsigned long long peak_bw = icc_units_to_bps(dst->peak_bw);
 	unsigned long long avg_bw = icc_units_to_bps(dst->avg_bw);
 	unsigned long long rate = max(avg_bw, peak_bw);
-	const unsigned int ddr = 2;
 	int err;
 
 	/*
@@ -257,11 +262,11 @@ static int tegra186_emc_icc_set_bw(struct icc_node *src, struct icc_node *dst)
 		return 0;
 
 	/*
-	 * Tegra186 EMC runs on a clock rate of SDRAM bus. This means that
-	 * EMC clock rate is twice smaller than the peak data rate because
-	 * data is sampled on both EMC clock edges.
+	 * EMC runs on a clock rate of SDRAM bus. Data is sampled on both
+	 * EMC clock edges across the whole DRAM data bus, so the EMC clock
+	 * rate is the peak data rate divided by the bytes moved per clock.
 	 */
-	do_div(rate, ddr);
+	do_div(rate, emc->soc->bytes_per_clock);
 	rate = min_t(u64, rate, U32_MAX);
 
 	err = tegra_emc_set_min_rate(&emc->reqs, rate, TEGRA_EMC_RATE_ICC);
@@ -357,6 +362,8 @@ static int tegra186_emc_probe(struct platform_device *pdev)
 	if (!emc)
 		return -ENOMEM;
 
+	emc->soc = of_device_get_match_data(&pdev->dev);
+
 	emc->bpmp = tegra_bpmp_get(&pdev->dev);
 	if (IS_ERR(emc->bpmp))
 		return dev_err_probe(&pdev->dev, PTR_ERR(emc->bpmp),
@@ -433,21 +440,29 @@ static void tegra186_emc_remove(struct platform_device *pdev)
 	tegra_bpmp_put(emc->bpmp);
 }
 
+static const struct tegra186_emc_soc tegra186_emc_soc = {
+	.bytes_per_clock = 2,
+};
+
+static const struct tegra186_emc_soc tegra210b01_emc_soc = {
+	.bytes_per_clock = 16,
+};
+
 static const struct of_device_id tegra186_emc_of_match[] = {
 #if defined(CONFIG_ARCH_TEGRA_186_SOC)
-	{ .compatible = "nvidia,tegra186-emc" },
+	{ .compatible = "nvidia,tegra186-emc", .data = &tegra186_emc_soc },
 #endif
 #if defined(CONFIG_ARCH_TEGRA_210_SOC)
-	{ .compatible = "nvidia,tegra210b01-emc" },
+	{ .compatible = "nvidia,tegra210b01-emc", .data = &tegra210b01_emc_soc },
 #endif
 #if defined(CONFIG_ARCH_TEGRA_194_SOC)
-	{ .compatible = "nvidia,tegra194-emc" },
+	{ .compatible = "nvidia,tegra194-emc", .data = &tegra186_emc_soc },
 #endif
 #if defined(CONFIG_ARCH_TEGRA_234_SOC)
-	{ .compatible = "nvidia,tegra234-emc" },
+	{ .compatible = "nvidia,tegra234-emc", .data = &tegra186_emc_soc },
 #endif
 #if defined(CONFIG_ARCH_TEGRA_264_SOC)
-	{ .compatible = "nvidia,tegra264-emc" },
+	{ .compatible = "nvidia,tegra264-emc", .data = &tegra186_emc_soc },
 #endif
 	{ /* sentinel */ }
 };
