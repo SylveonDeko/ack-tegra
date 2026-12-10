@@ -58,6 +58,7 @@
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/pinctrl/pinctrl-tegra-io-pad.h>
+#include <dt-bindings/gpio/tegra-gpio.h>
 #include <dt-bindings/gpio/tegra186-gpio.h>
 #include <dt-bindings/gpio/tegra194-gpio.h>
 #include <dt-bindings/gpio/tegra234-gpio.h>
@@ -4516,6 +4517,8 @@ static const char * const tegra210_reset_sources[] = {
 static const struct tegra_wake_event tegra210_wake_events[] = {
 	TEGRA_WAKE_IRQ("rtc", 16, 2),
 	TEGRA_WAKE_IRQ("pmu", 51, 86),
+	TEGRA_WAKE_GPIO("fuel-gauge", 27, 0, TEGRA_GPIO(Y, 0)),
+	TEGRA_WAKE_GPIO("bt-wake", 52, 0, TEGRA_GPIO(H, 5)),
 };
 
 static int tegra210_pmc_syscore_suspend(void *data)
