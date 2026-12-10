@@ -316,6 +316,7 @@ struct tegra_dfll {
 	unsigned long			dvco_rate_min;
 
 	enum dfll_ctrl_mode		mode;
+	enum dfll_ctrl_mode		resume_mode;
 	enum dfll_tune_range		tune_range;
 	struct dentry			*debugfs_dir;
 	struct clk_hw			dfll_clk_hw;
@@ -1829,8 +1830,14 @@ int tegra_dfll_suspend(struct device *dev)
 {
 	struct tegra_dfll *td = dev_get_drvdata(dev);
 
-	if (td->suspend_on_dfll)
-		return 0;
+	if (td->suspend_on_dfll) {
+		td->resume_mode = td->mode;
+
+		if (td->mode < DFLL_OPEN_LOOP)
+			return 0;
+
+		return dfll_unlock(td);
+	}
 
 	if (dfll_is_running(td)) {
 		dev_err(td->dev, "DFLL still enabled while suspending\n");
@@ -1856,11 +1863,16 @@ EXPORT_SYMBOL(tegra_dfll_suspend);
 int tegra_dfll_resume(struct device *dev)
 {
 	struct tegra_dfll *td = dev_get_drvdata(dev);
-	enum dfll_ctrl_mode mode = td->mode;
+	enum dfll_ctrl_mode mode = td->resume_mode ?: td->mode;
+
+	td->resume_mode = DFLL_UNINITIALIZED;
 
 	if (dfll_is_running(td) &&
-	    (dfll_readl(td, DFLL_CTRL) & DFLL_CTRL_MODE_MASK) == mode - 1)
+	    (dfll_readl(td, DFLL_CTRL) & DFLL_CTRL_MODE_MASK) == td->mode - 1) {
+		if (mode == DFLL_CLOSED_LOOP)
+			return dfll_lock(td);
 		return 0;
+	}
 
 	reset_control_deassert(td->dfll_rst);
 	reset_control_deassert(td->dvco_rst);
