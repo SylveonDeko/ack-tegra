@@ -67,7 +67,38 @@ properties:
       Voltage threshold to report battery as over voltage (in mV).
       Default is not to report over-voltage events.
 
+  maxim,config:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 0xffff
+    description:
+      Value for the CONFIG register, written together with the capacity of
+      the monitored battery when the gauge reports a power-on reset.
+
+  maxim,learn-cfg:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 0xffff
+    description:
+      Value for the LearnCFG register, written together with maxim,config.
+
+  maxim,cgain:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 0xffff
+    default: 0x4000
+    description:
+      Value for the current gain register CGAIN, written together with
+      maxim,config.
+
+  monitored-battery:
+    description:
+      phandle to a simple-battery node; its charge-full-design-microamp-hours
+      sets the design and full capacity programmed after a power-on reset.
+
   power-supplies: true
+
+dependentRequired:
+  maxim,config: [ maxim,learn-cfg, monitored-battery ]
+  maxim,learn-cfg: [ maxim,config ]
+  maxim,cgain: [ maxim,config ]
 
 required:
   - compatible
