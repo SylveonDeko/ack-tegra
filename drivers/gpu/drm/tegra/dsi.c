@@ -744,6 +744,14 @@ static int tegra_dsi_pad_calibrate(struct tegra_dsi *dsi)
 	if (err < 0)
 		return err;
 
+	err = tegra_mipi_finish_calibration(dsi->mipi);
+	if (err < 0)
+		return err;
+
+	err = tegra_mipi_start_calibration(dsi->mipi);
+	if (err < 0)
+		return err;
+
 	return tegra_mipi_finish_calibration(dsi->mipi);
 }
 
