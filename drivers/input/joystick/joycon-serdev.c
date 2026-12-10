@@ -1117,6 +1117,20 @@ static int joycon_enable_rumble(struct joycon_ctlr *ctlr, bool enable)
 	return joycon_send_subcmd(ctlr, req, 1, HZ/4);
 }
 
+static int joycon_disable_shipment_mode(struct joycon_ctlr *ctlr)
+{
+	struct joycon_subcmd_request *req;
+	u8 buffer[sizeof(*req) + 1] = { 0 };
+	struct device *dev = &ctlr->sdev->dev;
+
+	req = (struct joycon_subcmd_request *)buffer;
+	req->subcmd_id = JC_SUBCMD_LOW_POWER_MODE;
+	req->data[0] = 0x00;
+
+	dev_dbg(dev, "Disabling shipment mode\n");
+	return joycon_send_subcmd(ctlr, req, 1, HZ/4);
+}
+
 static s32 joycon_map_stick_val(struct joycon_stick_cal *cal, s32 val)
 {
 	s32 center = cal->center;
@@ -3387,6 +3401,8 @@ static int joycon_post_handshake(struct joycon_ctlr *ctlr)
 
 		/* Enable rumble */
 		ret = joycon_enable_rumble(ctlr, true);
+		if (!ret && joycon_disable_shipment_mode(ctlr))
+			dev_warn(dev, "Failed to disable shipment mode\n");
 		mutex_unlock(&ctlr->output_mutex);
 		if (ret) {
 			dev_err(dev, "Failed to enable rumble; ret=%d\n", ret);
