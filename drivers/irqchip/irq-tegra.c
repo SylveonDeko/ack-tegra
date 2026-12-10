@@ -41,6 +41,7 @@
 #define TEGRA_MAX_NUM_ICTLRS	6
 
 static unsigned int num_ictlrs;
+static bool has_bpmp_fw;
 
 struct tegra_ictlr_soc {
 	unsigned int num_ictlrs;
@@ -147,8 +148,8 @@ static int tegra_ictlr_suspend(void *data)
 		lic->cop_ier[i] = readl_relaxed(ictlr + ICTLR_COP_IER);
 		lic->cop_iep[i] = readl_relaxed(ictlr + ICTLR_COP_IEP_CLASS);
 
-		/* Disable COP interrupts */
-		writel_relaxed(GENMASK(31, 0), ictlr + ICTLR_COP_IER_CLR);
+		if (!has_bpmp_fw)
+			writel_relaxed(GENMASK(31, 0), ictlr + ICTLR_COP_IER_CLR);
 
 		/* Disable CPU interrupts */
 		writel_relaxed(GENMASK(31, 0), ictlr + ICTLR_CPU_IER_CLR);
@@ -282,6 +283,7 @@ static int __init tegra_ictlr_init(struct device_node *node,
 	struct irq_domain *parent_domain, *domain;
 	const struct of_device_id *match;
 	const struct tegra_ictlr_soc *soc;
+	struct device_node *bpmp;
 	unsigned int i;
 	int err;
 
@@ -301,6 +303,10 @@ static int __init tegra_ictlr_init(struct device_node *node,
 		return -ENODEV;
 
 	soc = match->data;
+
+	bpmp = of_find_compatible_node(NULL, NULL, "nvidia,tegra210-bpmp");
+	has_bpmp_fw = of_device_is_available(bpmp);
+	of_node_put(bpmp);
 
 	lic = kzalloc_obj(*lic);
 	if (!lic)
