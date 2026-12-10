@@ -1142,8 +1142,13 @@ static void tegra210_aux_mux_lp0_clamp_enable(struct tegra_xusb_padctl *padctl)
 
 static int tegra210_uphy_init(struct tegra_xusb_padctl *padctl)
 {
-	if (padctl->pcie)
-		tegra210_pex_uphy_enable(padctl);
+	int err;
+
+	if (padctl->pcie) {
+		err = tegra210_pex_uphy_enable(padctl);
+		if (err)
+			dev_err(padctl->dev, "failed to enable PCIe UPHY: %d\n", err);
+	}
 
 	if (padctl->sata)
 		tegra210_sata_uphy_enable(padctl);
